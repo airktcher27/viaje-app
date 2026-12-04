@@ -1,6 +1,6 @@
 // Núcleo compartido: estado, utilidades, fechas y consultas sobre viajes.
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 export const ESQUEMA = 1;
 
 export const estado = { datos: null, viajeId: null };
@@ -155,6 +155,15 @@ export const CATEGORIAS_DOC = {
   seguro: { nombre: "Asistencia médica", icono: "🩺" },
   salud: { nombre: "Salud y vacunas", icono: "💉" },
   otro: { nombre: "Otros", icono: "📄" },
+};
+
+export const CATEGORIAS_GASTO = {
+  comida: { nombre: "Comida", icono: "🍽️" },
+  transporte: { nombre: "Transporte", icono: "🚕" },
+  entradas: { nombre: "Entradas y tours", icono: "🎟️" },
+  hospedaje: { nombre: "Hospedaje", icono: "🏨" },
+  compras: { nombre: "Compras y recuerdos", icono: "🛍️" },
+  otros: { nombre: "Otros", icono: "💸" },
 };
 
 // ---------- consultas ----------

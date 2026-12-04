@@ -3,7 +3,18 @@
 Kit de viaje que funciona **sin internet**: itinerario, documentos, mapas, contactos de emergencia, maleta y conversor de moneda.
 Está pensado para el celular (instalable desde Chrome en Android) y también sirve en el PC. Se sincroniza cifrado con un repo privado de GitHub, igual que tus otras apps.
 
-**Versión 0.1.0** (Fase 1)
+**Versión 0.2.0** (Fases 1 y 2)
+
+**Novedades de la 0.2.0 · Fase 2**
+- **Mapa dentro de la app** (pestaña Mapa), con tus lugares y tu ubicación. **Guardar mapa sin internet** descarga la región y el detalle de calles alrededor de cada lugar
+  (como mucho 3.000 piezas y 50 MB por descarga, el tope que permite [OpenFreeMap](https://openfreemap.org)). Para buscar direcciones o navegar paso a paso sigue siendo mejor Organic Maps.
+- **Diario** por día, con texto y fotos: se escribe desde *Hoy* o desde cada día del *Plan*. **📓 Diario a Notas** lo guarda como una nota en *Notas › Viajes › (el viaje)*; si lo vuelves a enviar, se actualiza la misma nota.
+- **Gastos del viaje** (pestaña Dinero) en soles, dólares o pesos, con total aproximado en pesos y por categoría. **Pasar a Finanzas** anota un movimiento por gasto en la cuenta que elijas,
+  convertido a su moneda y con el monto original en la nota.
+- **Frases**: la pestaña aparece solo si el viaje es a un lugar que habla otro idioma (por ahora vienen portugués de Brasil e inglés). Cada frase se muestra en grande y 🔊 la lee con la voz del celular. Puedes agregar las tuyas.
+- **Avisos al celular por ntfy**, aunque la app esté cerrada: vuelos y buses el día antes (la noche anterior si salen de madrugada) y 3 horas antes,
+  tours 1 hora antes (y la noche anterior si empiezan antes de las 9 a. m.) y el día que sales de cada hotel. Solo dicen el título y la hora.
+- Tarjeta de **Viaje en Inicio** (Inicio 0.7.0).
 
 ## Qué hace
 
@@ -26,6 +37,14 @@ Está pensado para el celular (instalable desde Chrome en Android) y también si
 4. Abre `https://airktcher27.github.io/viaje-app/`, toca **Conectar** y escribe tu usuario, el repo y el token. Luego crea la contraseña de cifrado (la misma en el PC y el celular).
 5. En el celular: Chrome → ⋮ → **Instalar app**. Ábrela una vez con wifi y revisa en *Ajustes → Sin internet* que todo diga ✅. Ahí mismo toca **Guardar de forma permanente**.
 
+### Avisos: activar el revisor (una sola vez)
+
+1. En `viaje-app` → *Settings → Secrets and variables → Actions*, crea dos secretos:
+   - `VIAJE_TOKEN`: un token *fine-grained* con **Contents: Read and write** sobre `viaje-datos` (sirve el mismo de la app).
+   - `VIAJE_CLAVE`: tu contraseña de cifrado de Viaje.
+2. En la app: *Ajustes → Avisos al celular*, escribe tu tema de ntfy (puede ser el mismo de Vigía) y toca **Enviar aviso de prueba**.
+3. En `viaje-app` → *Actions*, activa los flujos si GitHub lo pide. El revisor corre cada 15 minutos; en *Ajustes* ves cuándo pasó por última vez.
+
 ## Cómo se guarda
 
 - Los datos (viajes, plan, lugares, contactos, maleta) van en el módulo común `js/comun/`, registro por registro y cifrados en `datos.enc.json`.
@@ -42,7 +61,11 @@ Está pensado para el celular (instalable desde Chrome en Android) y también si
 | `js/registros.js` | Documento ↔ registros para el módulo común |
 | `js/archivos.js` | Fotos y PDF: en el dispositivo (IndexedDB) y cifrados en GitHub |
 | `js/mapas.js` | Exportar a KML/GPX y enlaces `geo:` y de Google Maps |
-| `js/vendor/` | [pdf.js](https://github.com/mozilla/pdf.js) 4.10, licencia Apache 2.0 |
+| `js/mapa.js` | Mapa en la app (MapLibre + OpenFreeMap) y «Guardar mapa sin internet» |
+| `js/frases.js` | Packs de frases por idioma y lectura en voz alta |
+| `js/escritura.js` | Escribir en Notas y Finanzas (mismo método que las acciones rápidas de Inicio) |
+| `revisor/avisar.mjs` | El revisor de avisos que corre en GitHub Actions (`.github/workflows/avisar.yml`) |
+| `js/vendor/` | [pdf.js](https://github.com/mozilla/pdf.js) 4.10 (Apache 2.0) y [MapLibre GL JS](https://maplibre.org) 5.24 (BSD-3) |
 | `img/gatos/` | Gatos de una colección de uso libre, para Gatitos y Tinta |
 
 ## Importar un viaje

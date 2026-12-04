@@ -3,10 +3,13 @@ import { crearDocumento, ESTADOS } from "./comun/documento.js";
 import { aRegistros, desdeRegistros } from "./registros.js";
 import * as A from "./archivos.js";
 import { kml, gpx, enlaceGeo, enlaceGoogle, enlaceComoLlegar } from "./mapas.js";
+import * as M from "./mapa.js";
+import { PACKS, SITUACIONES, tienePack, frasesDe, hablar } from "./frases.js";
+import { escribir, registrosDe, existe as appExiste, textoResultado, urlApp } from "./escritura.js";
 import {
   VERSION, ESQUEMA, estado, ganchos, $, $$, escapar, clonar, nuevoId, normalizar, preferencia, guardarPreferencia,
   ahora, hoyISO, sumarDias, diasEntre, diasDelViaje, fechaCorta, fechaLarga, rangoFechas, horaBonita, momento, duracionTexto,
-  PAISES, MONEDAS, dinero, TIPOS_EVENTO, TIPOS_LUGAR, TIPOS_CONTACTO, CATEGORIAS_DOC,
+  PAISES, MONEDAS, dinero, TIPOS_EVENTO, TIPOS_LUGAR, TIPOS_CONTACTO, CATEGORIAS_DOC, CATEGORIAS_GASTO,
   viajes, viajeActual, delViaje, buscar, viajeSugerido, eventosOrdenados, eventosDelDia, hospedajeDeLaNoche, paisDelDia,
   nochesSinHospedaje, siguienteEvento, coordenadasDe, telefonoLimpio,
 } from "./nucleo.js";
@@ -58,15 +61,18 @@ const PLANTILLAS_BASE = [
 ];
 
 // ---------- datos ----------
-const AJUSTES = () => ({ estilo: estiloCompartido() });
+const AJUSTES = () => ({ estilo: estiloCompartido(), ntfyServidor: "https://ntfy.sh", ntfyTema: "", ntfyToken: "", avisos: true });
+const COLS = ["viajes", "eventos", "lugares", "contactos", "maleta", "documentos", "archivos", "plantillas", "diario", "gastos", "frases", "avisos", "revisor"];
 function datosIniciales() {
-  return { esquema: ESQUEMA, ajustes: AJUSTES(), tasas: {}, viajes: [], eventos: [], lugares: [], contactos: [], maleta: [], documentos: [], archivos: [], plantillas: [] };
+  const d = { esquema: ESQUEMA, ajustes: AJUSTES(), tasas: {} };
+  for (const c of COLS) d[c] = [];
+  return d;
 }
 function normalizarDatos(d) {
   if (!d || typeof d !== "object") return datosIniciales();
   d.ajustes = { ...AJUSTES(), ...(d.ajustes || {}) };
   d.tasas ||= {};
-  for (const c of ["viajes", "eventos", "lugares", "contactos", "maleta", "documentos", "archivos", "plantillas"]) if (!Array.isArray(d[c])) d[c] = [];
+  for (const c of COLS) if (!Array.isArray(d[c])) d[c] = [];
   for (const v of d.viajes) { v.paises ||= []; v.viajeros ||= []; v.idioma ||= "es"; }
   d.esquema = ESQUEMA;
   return d;
@@ -123,7 +129,7 @@ function aplicarApariencia() {
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => estado.datos && aplicarApariencia());
 
 // ---------- navegación ----------
-const VISTAS = ["hoy", "itinerario", "documentos", "lugares", "contactos", "maleta", "dinero"];
+const VISTAS = ["hoy", "itinerario", "documentos", "lugares", "contactos", "maleta", "dinero", "frases"];
 let vista = VISTAS.includes(location.hash.slice(1)) ? location.hash.slice(1) : preferencia("vista", "hoy");
 function irA(v) {
   vista = VISTAS.includes(v) ? v : "hoy";
@@ -156,10 +162,17 @@ function pintarTodo() {
   pintarSelector();
   const v = viajeActual();
   const cont = $("#vista");
+  // Frases: solo si el destino habla otro idioma (o si guardaste frases propias para este viaje).
+  const conFrases = !!v && v.idioma !== "es" && (tienePack(v.idioma) || delViaje("frases").length > 0 || v.idioma === "otro");
+  $('#pestanas [data-vista="frases"]').classList.toggle("oculto", !conFrases);
+  if (vista === "frases" && !conFrases) vista = "hoy";
+  if (vista !== "lugares") M.quitarMapa();
   if (!v) { cont.innerHTML = vistaSinViajes(); return; }
-  cont.innerHTML = { hoy: vistaHoy, itinerario: vistaItinerario, documentos: vistaDocumentos, lugares: vistaLugares, contactos: vistaContactos, maleta: vistaMaleta, dinero: vistaDinero }[vista]();
+  cont.innerHTML = { hoy: vistaHoy, itinerario: vistaItinerario, documentos: vistaDocumentos, lugares: vistaLugares, contactos: vistaContactos, maleta: vistaMaleta, dinero: vistaDinero, frases: vistaFrases }[vista]();
   if (vista === "documentos") pintarMiniaturas();
   if (vista === "dinero") calcular();
+  if (vista === "lugares") montarMapa();
+  if (vista === "hoy" || vista === "itinerario") pintarFotosDiario();
 }
 
 // ---------- piezas comunes ----------
@@ -245,6 +258,7 @@ function vistaHoy() {
     partes.push(`<h2 class="subtitulo">Hoy</h2>${delDia.length ? `<div class="eventos">${delDia.map(({ e, papel }) => tarjetaEvento(e, papel)).join("")}</div>` : `<p class="vacio">Nada en el plan para hoy.</p>`}`);
     const noche = hospedajeDeLaNoche(hoy);
     if (noche) partes.push(bloqueNoche(noche));
+    partes.push(`<h2 class="subtitulo">Diario de hoy</h2>${bloqueDiario(hoy)}`);
     const manana = eventosDelDia(sumarDias(hoy, 1));
     if (manana.length && hoy < v.fin) partes.push(`<h2 class="subtitulo">Mañana · ${fechaCorta(sumarDias(hoy, 1))}</h2><div class="eventos">${manana.map(({ e, papel }) => tarjetaEvento(e, papel)).join("")}</div>`);
     // Lo próximo solo si no sale ya en «Hoy» o «Mañana».
@@ -329,11 +343,13 @@ function vistaItinerario() {
         <button class="boton fantasma boton-chico" data-nuevo-evento="${dia}" aria-label="Agregar el ${fechaCorta(dia)}">+</button>
       </header>
       ${evs.length ? `<div class="eventos">${evs.map(({ e, papel }) => tarjetaEvento(e, papel)).join("")}</div>` : ""}
+      ${dia >= v.inicio && dia <= v.fin && dia <= hoy ? bloqueDiario(dia, { compacto: true }) : ""}
       ${noche ? `<div class="banda-noche">🌙 Duermes en <b>${escapar(noche.titulo)}</b></div>` : !ultima && dia >= v.inicio && dia <= v.fin ? `<div class="banda-noche falta">🌙 Sin hospedaje para esta noche</div>` : ""}
     </section>`;
   }).join("");
   const sinFecha = lista.filter((e) => !e.fecha);
-  return tituloVista("Plan", `<button class="boton primario" data-nuevo-evento="">+ Agregar</button>`)
+  const conDiario = (estado.datos.diario || []).some((x) => x.viajeId === v.id && x.texto);
+  return tituloVista("Plan", `${conDiario ? `<button class="boton" data-diario-notas title="El diario completo como una nota en Notas › Viajes">📓 Diario a Notas</button>` : ""}<button class="boton primario" data-nuevo-evento="">+ Agregar</button>`)
     + `<p class="sub-vista">${rangoFechas(v.inicio, v.fin)} · ${dias.length} días · ${dias.length - 1} noches</p>`
     + html
     + (sinFecha.length ? `<section class="dia"><header class="dia-cabeza"><h2>Sin fecha</h2></header><div class="eventos">${sinFecha.map((e) => tarjetaEvento(e)).join("")}</div></section>` : "");
@@ -410,8 +426,11 @@ function vistaLugares() {
   }).join("");
   const abierto = preferencia("guia-mapas", true);
   return tituloVista("Mapa", `<button class="boton primario" data-nuevo-lugar>+ Lugar</button>`)
+    + `<div class="mapa-caja"><div id="mapa" class="mapa"></div><div id="mapa-estado" class="mapa-estado oculto"></div></div>
+    <div class="zonas" id="zonas"></div>`
     + `<details class="tarjeta guia" ${abierto ? "open" : ""} data-guia-mapas>
-      <summary>🧭 Mapas sin internet con Organic Maps</summary>
+      <summary>🧭 Navegar sin internet con Organic Maps</summary>
+      <p class="ayuda">El mapa de arriba sirve para ubicarte y ver tus lugares. Para buscar direcciones o que te guíe paso a paso sin internet, usa Organic Maps.</p>
       <ol>
         <li>Instala <b>Organic Maps</b> desde Play Store (gratis, sin anuncios).</li>
         <li>Con wifi, descarga los mapas de <b>${viajeActual().paises.filter((p) => p !== "CO").map((p) => PAISES[p]?.nombre || p).join("</b> y <b>") || "tu destino"}</b> (Menú → Descargar mapas).</li>
@@ -428,7 +447,7 @@ function vistaLugares() {
 
 function tarjetaLugar(l) {
   const sin = l.lat == null;
-  return `<article class="lugar">
+  return `<article class="lugar" ${sin ? "" : `data-ver-lugar="${l.id}"`}>
     <div class="lugar-cuerpo">
       <div class="lugar-nombre">${escapar(l.nombre)}</div>
       ${l.direccion ? `<div class="ev-dir">${escapar(l.direccion)}</div>` : ""}
@@ -544,7 +563,8 @@ function vistaDinero() {
     </div>
     <h2 class="subtitulo">Tabla rápida</h2>
     <div id="tabla-rapida"></div>
-    <p class="ayuda">Es la tasa de referencia: en casas de cambio y con tarjeta suele ser un poco peor.</p>`;
+    <p class="ayuda">Es la tasa de referencia: en casas de cambio y con tarjeta suele ser un poco peor.</p>`
+    + vistaGastos();
 }
 
 function convertir(valor, de, a) {
@@ -1224,6 +1244,7 @@ function abrirAjustes() {
   pintarAjustesApariencia();
   pintarAjustesSync();
   pintarAjustesOffline();
+  pintarAjustesAvisos();
   $("#dialogo-ajustes").showModal();
 }
 function pintarAjustesApariencia() {
@@ -1421,6 +1442,430 @@ async function importarViaje(input) {
     mostrarToast("Ese archivo no es un viaje para importar.");
   }
 }
+
+// =====================================================================
+// Fase 2
+// =====================================================================
+
+// ---------- diario ----------
+const diarioDe = (dia) => (estado.datos.diario || []).find((x) => x.viajeId === estado.viajeId && x.fecha === dia) || null;
+function bloqueDiario(dia, { compacto = false } = {}) {
+  const d = diarioDe(dia);
+  const fotos = d ? archivosDe(`diario:${d.id}`) : [];
+  if (!d || (!d.texto && !fotos.length)) {
+    return compacto
+      ? `<button class="enlace diario-agregar" data-diario="${dia}">📝 Escribir en el diario</button>`
+      : `<button class="tarjeta diario vacio-diario" data-diario="${dia}">📝 ¿Qué pasó hoy? Escribe unas líneas o agrega fotos.</button>`;
+  }
+  return `<button class="tarjeta diario" data-diario="${dia}">
+    ${d.texto ? `<span class="diario-texto${compacto ? " corto" : ""}">${escapar(d.texto)}</span>` : ""}
+    ${fotos.length ? `<span class="diario-fotos">${fotos.slice(0, compacto ? 4 : 8).map((a) => `<i data-miniatura-diario="${a.id}"></i>`).join("")}${fotos.length > (compacto ? 4 : 8) ? `<b>+${fotos.length - (compacto ? 4 : 8)}</b>` : ""}</span>` : ""}
+  </button>`;
+}
+async function pintarFotosDiario() {
+  for (const el of $$("[data-miniatura-diario]")) {
+    const u = await urlDe(el.dataset.miniaturaDiario);
+    if (u) el.style.backgroundImage = `url("${u}")`;
+    else el.textContent = "☁️";
+  }
+}
+
+let diaDiario = null;
+let fotosNuevas = [];
+let fotosQuitadas = [];
+function abrirDiario(dia) {
+  diaDiario = dia;
+  fotosNuevas = [];
+  fotosQuitadas = [];
+  const d = diarioDe(dia);
+  $("#titulo-diario").textContent = `Diario · ${fechaLarga(dia)}`;
+  $("#form-diario").texto.value = d?.texto || "";
+  pintarFotosDialogo();
+  $("#dialogo-diario").showModal();
+}
+async function pintarFotosDialogo() {
+  const d = diarioDe(diaDiario);
+  const existentes = d ? archivosDe(`diario:${d.id}`).filter((a) => !fotosQuitadas.includes(a.id)) : [];
+  const items = [...existentes.map((a) => ({ id: a.id, nuevo: false })), ...fotosNuevas.map((a) => ({ id: a.id, nuevo: true, blob: a.blob }))];
+  const cont = $("#diario-fotos");
+  cont.innerHTML = items.map((a) => `<div class="miniatura"><div class="mini-img" data-mini-diario="${a.id}"></div>
+    <button type="button" class="quitar" data-quitar-foto="${a.id}" aria-label="Quitar">×</button></div>`).join("");
+  for (const a of items) {
+    const u = a.nuevo ? URL.createObjectURL(a.blob) : await urlDe(a.id);
+    const el = cont.querySelector(`[data-mini-diario="${a.id}"]`);
+    if (el && u) el.style.backgroundImage = `url("${u}")`;
+  }
+}
+$("#diario-fotos").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-quitar-foto]");
+  if (!b) return;
+  const id = b.dataset.quitarFoto;
+  if (fotosNuevas.some((a) => a.id === id)) fotosNuevas = fotosNuevas.filter((a) => a.id !== id);
+  else fotosQuitadas.push(id);
+  pintarFotosDialogo();
+});
+for (const sel of ["#diario-camara", "#diario-galeria"]) {
+  $(sel).addEventListener("change", async (e) => {
+    for (const f of [...e.target.files]) {
+      if (!f.type.startsWith("image/")) continue;
+      fotosNuevas.push({ id: nuevoId(), blob: await A.prepararImagen(f, { lado: 1800, calidad: 0.82 }), nombre: f.name || "foto.jpg" });
+    }
+    e.target.value = "";
+    pintarFotosDialogo();
+  });
+}
+$("#form-diario").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  let d = diarioDe(diaDiario);
+  if (!d) { d = { id: nuevoId(), viajeId: estado.viajeId, fecha: diaDiario }; estado.datos.diario.push(d); }
+  d.texto = e.target.texto.value.trim();
+  d.editado = Date.now();
+  for (const id of fotosQuitadas) quitarArchivo(id);
+  let orden = archivosDe(`diario:${d.id}`).length;
+  for (const a of fotosNuevas) {
+    await A.guardarLocal(a.id, a.blob);
+    estado.datos.archivos.push({ id: a.id, docId: `diario:${d.id}`, nombre: a.nombre, mime: a.blob.type || "image/jpeg", bytes: a.blob.size, orden: orden++ });
+  }
+  fotosNuevas = [];
+  $("#dialogo-diario").close();
+  guardar();
+  pintarTodo();
+});
+
+// El diario completo del viaje como UNA nota en Notas (cuaderno Viajes › <viaje>). Se puede volver a enviar: se actualiza.
+async function enviarDiarioANotas() {
+  const v = viajeActual();
+  const entradas = (estado.datos.diario || []).filter((x) => x.viajeId === v.id && (x.texto || archivosDe(`diario:${x.id}`).length)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  if (!entradas.length) { mostrarToast("El diario de este viaje está vacío."); return; }
+  if (!(await appExiste("notas"))) { mostrarToast("Abre Notas una vez en este dispositivo y vuelve a intentarlo."); return; }
+  const regs = await registrosDe("notas");
+  const ahora = Date.now();
+  const nuevos = [];
+  if (!regs.some((r) => r.col === "cuadernos" && r.id === "viajes")) nuevos.push({ col: "cuadernos", id: "viajes", nombre: "Viajes", padreId: null, color: "#2f9e6a", orden: 9 });
+  const idCuaderno = `viaje-${v.id}`;
+  if (!regs.some((r) => r.col === "cuadernos" && r.id === idCuaderno)) nuevos.push({ col: "cuadernos", id: idCuaderno, nombre: v.nombre, padreId: "viajes", color: "#2b7fc4", orden: 0 });
+  const md = entradas.map((x) => {
+    const n = diasEntre(v.inicio, x.fecha) + 1;
+    const fotos = archivosDe(`diario:${x.id}`).length;
+    return `## ${fechaLarga(x.fecha).replace(/^./, (c) => c.toUpperCase())} · día ${n}\n\n${x.texto || ""}${fotos ? `\n\n_${fotos} foto${fotos === 1 ? "" : "s"} en la app Viaje._` : ""}`;
+  }).join("\n\n");
+  const idNota = `diario-${v.id}`;
+  const previa = regs.find((r) => r.col === "notas" && r.id === idNota);
+  const { col, updatedAt, dev, deleted, ...campos } = previa || {};
+  nuevos.push({ ...campos, col: "notas", id: idNota, titulo: `Diario · ${v.nombre}`, md, etiquetas: ["viaje", "diario"], cuadernoId: idCuaderno, creada: previa?.creada || ahora, editada: ahora });
+  const res = await escribir("notas", nuevos);
+  mostrarToast(textoResultado("notas", res));
+}
+
+// ---------- mapa en la app ----------
+async function montarMapa() {
+  const cont = $("#mapa");
+  if (!cont) return;
+  pintarZonas();
+  try {
+    await M.pintarMapa(cont, delViaje("lugares"), {
+      alTocar: (l) => {
+        const el = $("#mapa-estado");
+        el.classList.remove("oculto");
+        el.innerHTML = `<b>${TIPOS_LUGAR[l.tipo]?.icono || "📍"} ${escapar(l.nombre)}</b>${l.direccion ? `<span>${escapar(l.direccion)}</span>` : ""}
+          <span class="ev-acciones"><a class="pildora accion" href="${enlaceGeo(l)}">🗺️ Abrir</a><a class="pildora accion" href="${enlaceComoLlegar(l)}" target="_blank" rel="noopener">🧭 Cómo llegar</a>
+          <button class="pildora" data-cerrar-estado>Cerrar</button></span>`;
+      },
+    });
+  } catch (e) {
+    cont.innerHTML = `<p class="vacio">${escapar(e.message)}</p>`;
+  }
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-cerrar-estado]")) $("#mapa-estado")?.classList.add("oculto");
+});
+
+let descargandoZona = false;
+async function pintarZonas() {
+  const el = $("#zonas");
+  if (!el || descargandoZona) return;
+  const r = await M.resumenZonas();
+  const plan = M.planAjustado(delViaje("lugares")).plan.length;
+  const info = preferencia("zona-guardada", null);
+  el.innerHTML = `<div class="zonas-texto">${r.guardada
+      ? `✅ Mapa guardado para usar sin internet${info ? ` (${fechaCorta(hoyISO(new Date(info.fecha)))} · ${(info.bytes / 1048576).toFixed(1)} MB)` : ""}. Si agregas lugares, guárdalo otra vez.`
+      : `Guarda el mapa de tus ${delViaje("lugares").filter((l) => l.lat != null).length} lugares para verlo sin internet: unas ${plan} piezas del mapa (máximo 50 MB). Hazlo con wifi.`}</div>
+    <div class="botones-fila">
+      <button class="boton ${r.guardada ? "" : "primario"}" data-zona="guardar" ${navigator.onLine ? "" : "disabled"}>⬇️ ${r.guardada ? "Actualizar mapa guardado" : "Guardar mapa sin internet"}</button>
+      ${r.teselas ? `<button class="boton fantasma" data-zona="borrar">Borrar mapa guardado</button>` : ""}
+    </div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-zona]");
+  if (!b) return;
+  if (b.dataset.zona === "borrar") {
+    if (!confirm("¿Borrar el mapa guardado en este dispositivo? Tus lugares no se borran.")) return;
+    await M.borrarZonas();
+    guardarPreferencia("zona-guardada", null);
+    pintarZonas();
+    return;
+  }
+  descargandoZona = true;
+  const el = $("#zonas");
+  el.innerHTML = `<div class="zonas-texto">Guardando el mapa… <span id="zona-progreso">0 %</span></div><div class="barra-progreso"><i id="zona-barra" style="width:0"></i></div>`;
+  try {
+    const r = await M.guardarZona(delViaje("lugares"), {
+      alProgreso: (h, t, bytes) => {
+        const p = Math.round((h / t) * 100);
+        const a = $("#zona-progreso"), barra = $("#zona-barra");
+        if (a) a.textContent = `${p} % · ${(bytes / 1048576).toFixed(1)} MB`;
+        if (barra) barra.style.width = `${p}%`;
+      },
+    });
+    guardarPreferencia("zona-guardada", { fecha: Date.now(), bytes: r.bytes, teselas: r.teselas });
+    mostrarToast(r.errores ? `Mapa guardado (${r.errores} piezas fallaron; vuelve a intentarlo con mejor señal).` : "Mapa guardado para usar sin internet");
+  } catch (err) {
+    mostrarToast(`No pude guardar el mapa: ${err.message}`);
+  } finally {
+    descargandoZona = false;
+    pintarZonas();
+  }
+});
+
+// ---------- gastos del viaje ----------
+const gastosDelViaje = () => (estado.datos.gastos || []).filter((g) => g.viajeId === estado.viajeId).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "") || (b.creado || 0) - (a.creado || 0));
+function vistaGastos() {
+  const lista = gastosDelViaje();
+  const totalCOP = lista.reduce((s, g) => s + (convertir(g.monto, g.moneda, "COP") ?? 0), 0);
+  const porCat = Object.entries(CATEGORIAS_GASTO).map(([k, c]) => {
+    const t = lista.filter((g) => (g.categoria || "otros") === k).reduce((s, g) => s + (convertir(g.monto, g.moneda, "COP") ?? 0), 0);
+    return t ? `<span class="pildora">${c.icono} ${c.nombre} · ${dinero(t, "COP")}</span>` : "";
+  }).join("");
+  const sinEnviar = lista.filter((g) => !g.enviado).length;
+  return `<div class="vista-cabeza" style="margin-top:26px"><h2 class="h-seccion">Gastos del viaje</h2><button class="boton primario" data-nuevo-gasto>+ Gasto</button></div>
+    ${lista.length ? `<div class="total-gastos"><span class="sutil">Total aproximado</span><b>${dinero(totalCOP, "COP")}</b></div><div class="ev-acciones">${porCat}</div>` : `<p class="vacio">Anota lo que gastas (en soles, dólares o pesos) y al final lo pasas a Finanzas.</p>`}
+    <div class="gastos">${lista.map((g) => {
+      const c = CATEGORIAS_GASTO[g.categoria] || CATEGORIAS_GASTO.otros;
+      const cop = g.moneda !== "COP" ? convertir(g.monto, g.moneda, "COP") : null;
+      return `<button class="gasto" data-editar-gasto="${g.id}">
+        <span class="ev-icono">${c.icono}</span>
+        <span class="gasto-cuerpo"><b>${escapar(g.nota || c.nombre)}</b><span class="doc-meta">${fechaCorta(g.fecha)}${g.enviado ? " · ✓ en Finanzas" : ""}</span></span>
+        <span class="gasto-monto"><b>${dinero(g.monto, g.moneda)}</b>${cop != null ? `<span class="doc-meta">≈ ${dinero(cop, "COP")}</span>` : ""}</span>
+      </button>`;
+    }).join("")}</div>
+    ${sinEnviar ? `<div class="botones-fila pie-vista"><button class="boton" data-enviar-finanzas>💰 Pasar ${sinEnviar} gasto${sinEnviar === 1 ? "" : "s"} a Finanzas</button></div>` : ""}`;
+}
+
+let gastoEditando = null;
+function abrirGasto(id) {
+  const g = id ? buscar("gastos", id) : null;
+  gastoEditando = id;
+  const f = $("#form-gasto");
+  f.reset();
+  $("#titulo-gasto").textContent = g ? "Editar gasto" : "Nuevo gasto";
+  const monedas = monedasDelViaje();
+  const sugerida = g?.moneda || preferencia("moneda-gasto", PAISES[paisDelDia(hoyISO())]?.moneda || monedas.find((m) => m !== "COP") || "COP");
+  f.moneda.innerHTML = [...new Set([...monedas, ...Object.keys(MONEDAS)])].map((m) => `<option value="${m}" ${m === sugerida ? "selected" : ""}>${m}</option>`).join("");
+  f.monto.value = g ? String(g.monto) : "";
+  f.fecha.value = g?.fecha || hoyISO();
+  f.nota.value = g?.nota || "";
+  f.categoria.innerHTML = opciones(CATEGORIAS_GASTO, g?.categoria || preferencia("cat-gasto", "comida"));
+  $("#boton-borrar-gasto").classList.toggle("oculto", !g);
+  $("#info-gasto").textContent = g?.enviado ? "Ya está en Finanzas: si lo cambias aquí, cámbialo también allá." : "";
+  $("#dialogo-gasto").showModal();
+  f.monto.focus();
+}
+$("#form-gasto").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const monto = Number(String(f.monto.value).replace(/\s/g, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", "."));
+  if (!(monto > 0)) { $("#info-gasto").textContent = "Escribe un monto mayor que cero."; return; }
+  guardarPreferencia("moneda-gasto", f.moneda.value);
+  guardarPreferencia("cat-gasto", f.categoria.value);
+  cerrarCon($("#dialogo-gasto"), () => {
+    let g = gastoEditando ? buscar("gastos", gastoEditando) : null;
+    if (!g) { g = { id: nuevoId(), viajeId: estado.viajeId, creado: Date.now() }; estado.datos.gastos.push(g); }
+    Object.assign(g, { monto, moneda: f.moneda.value, fecha: f.fecha.value, categoria: f.categoria.value, nota: f.nota.value.trim() });
+  });
+});
+$("#boton-borrar-gasto").addEventListener("click", () => {
+  const g = buscar("gastos", gastoEditando);
+  if (!g) return;
+  const antes = clonar(estado.datos.gastos);
+  cerrarCon($("#dialogo-gasto"), () => { estado.datos.gastos = estado.datos.gastos.filter((x) => x.id !== g.id); });
+  mostrarToast("Gasto borrado", { deshacer: () => { estado.datos.gastos = antes; guardar(); pintarTodo(); } });
+});
+
+// Pasar a Finanzas: un movimiento por gasto, en la cuenta que elijas, convertido a la moneda de esa cuenta.
+let finanzas = null;
+async function abrirFinanzas() {
+  if (!(await appExiste("finanzas"))) { mostrarToast("Abre Finanzas una vez en este dispositivo y vuelve a intentarlo."); return; }
+  const regs = await registrosDe("finanzas");
+  const cuentas = regs.filter((r) => r.col === "cuentas" && !r.archived).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const cats = regs.filter((r) => r.col === "categorias" && (r.tipo === "gasto" || r.kind === "gasto"));
+  if (!cuentas.length) { mostrarToast("Primero crea una cuenta en Finanzas."); return; }
+  finanzas = { cuentas, cats };
+  const f = $("#form-finanzas");
+  const nombre = (x) => x.nombre || x.name || "Cuenta";
+  const moneda = (x) => x.moneda || x.currency || "COP";
+  f.cuenta.innerHTML = cuentas.map((c) => `<option value="${escapar(c.id)}">${escapar(nombre(c))}${moneda(c) !== "COP" ? ` (${moneda(c)})` : ""}</option>`).join("");
+  const ultima = preferencia("cuenta-finanzas", null);
+  if (ultima && cuentas.some((c) => c.id === ultima)) f.cuenta.value = ultima;
+  const opc = `<option value="">Sin categoría</option>` + cats.map((c) => `<option value="${escapar(c.id)}">${escapar(c.nombre || c.name)}</option>`).join("");
+  const guardadas = preferencia("cats-finanzas", {});
+  $("#mapa-categorias").innerHTML = Object.entries(CATEGORIAS_GASTO).map(([k, c]) => `<label class="campo fila-cat"><span>${c.icono} ${c.nombre}</span>
+    <select data-cat="${k}">${opc}</select></label>`).join("");
+  for (const sel of $$("#mapa-categorias select")) {
+    const g = guardadas[sel.dataset.cat];
+    const parecida = cats.find((c) => normalizar(c.nombre || c.name).includes(normalizar(CATEGORIAS_GASTO[sel.dataset.cat].nombre.split(" ")[0])));
+    sel.value = g && cats.some((c) => c.id === g) ? g : parecida?.id || "";
+  }
+  pintarResumenFinanzas();
+  $("#dialogo-finanzas").showModal();
+}
+function pintarResumenFinanzas() {
+  const f = $("#form-finanzas");
+  const cuenta = finanzas.cuentas.find((c) => c.id === f.cuenta.value);
+  const mon = cuenta?.moneda || cuenta?.currency || "COP";
+  const lista = gastosDelViaje().filter((g) => !g.enviado);
+  const sinTasa = lista.filter((g) => convertir(g.monto, g.moneda, mon) == null);
+  const total = lista.reduce((s, g) => s + (convertir(g.monto, g.moneda, mon) ?? 0), 0);
+  $("#resumen-finanzas").innerHTML = `${lista.length} gasto${lista.length === 1 ? "" : "s"} · total ${dinero(total, mon)}${sinTasa.length ? ` · <b style="color:var(--riesgo)">${sinTasa.length} sin tasa de cambio (actualiza las tasas)</b>` : ""}`;
+}
+$("#form-finanzas").addEventListener("change", (e) => { if (e.target.name === "cuenta") pintarResumenFinanzas(); });
+$("#form-finanzas").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const cuenta = finanzas.cuentas.find((c) => c.id === f.cuenta.value);
+  const mon = cuenta.moneda || cuenta.currency || "COP";
+  const decimales = mon === "COP" ? 0 : 2;
+  const mapa = {};
+  for (const sel of $$("#mapa-categorias select")) mapa[sel.dataset.cat] = sel.value;
+  guardarPreferencia("cuenta-finanzas", cuenta.id);
+  guardarPreferencia("cats-finanzas", mapa);
+  const v = viajeActual();
+  const lista = gastosDelViaje().filter((g) => !g.enviado && convertir(g.monto, g.moneda, mon) != null);
+  if (!lista.length) { mostrarToast("No hay gastos para pasar (revisa las tasas de cambio)."); return; }
+  const movs = lista.map((g) => {
+    const valor = convertir(g.monto, g.moneda, mon);
+    const id = crypto.randomUUID();
+    g.enviado = { cuentaId: cuenta.id, movId: id, en: Date.now() };
+    const original = g.moneda !== mon ? ` (${dinero(g.monto, g.moneda)})` : "";
+    // Mismos campos que un movimiento creado en Finanzas (montos en enteros: pesos o centavos).
+    return { col: "movs", id, kind: "gasto", date: g.fecha, accountId: cuenta.id, amount: Math.round(valor * 10 ** decimales),
+      categoryId: mapa[g.categoria] || "", note: `${v.nombre}: ${g.nota || CATEGORIAS_GASTO[g.categoria]?.nombre || "gasto"}${original}`, createdAt: Date.now() };
+  });
+  $("#dialogo-finanzas").close();
+  const res = await escribir("finanzas", movs);
+  guardar();
+  pintarTodo();
+  mostrarToast(`${movs.length} gasto${movs.length === 1 ? "" : "s"} → ${textoResultado("finanzas", res)}`);
+});
+
+// ---------- frases ----------
+function vistaFrases() {
+  const v = viajeActual();
+  const pack = PACKS[v.idioma];
+  const lista = frasesDe(v.idioma, delViaje("frases"));
+  const filtro = preferencia("frases-filtro", "");
+  const grupos = Object.entries(SITUACIONES).map(([k, nombre]) => {
+    const fs = lista.filter((f) => f.situacion === k && (!filtro || normalizar(`${f.es} ${f.trad}`).includes(normalizar(filtro))));
+    if (!fs.length) return "";
+    return `<h2 class="subtitulo">${nombre}</h2><div class="frases">${fs.map((f) => `<article class="frase">
+      <button class="frase-cuerpo" data-mostrar-frase="${escapar(f.id)}">
+        <span class="frase-es">${escapar(f.es)}</span>
+        <span class="frase-trad">${escapar(f.trad)}</span>
+        ${f.pron ? `<span class="frase-pron">${escapar(f.pron)}</span>` : ""}
+      </button>
+      <button class="boton fantasma boton-chico" data-hablar="${escapar(f.id)}" aria-label="Escuchar">🔊</button>
+      ${f.propia ? `<button class="boton fantasma boton-chico" data-borrar-frase="${escapar(f.id)}" aria-label="Borrar">×</button>` : ""}
+    </article>`).join("")}</div>`;
+  }).join("");
+  return tituloVista("Frases", `<button class="boton primario" data-nueva-frase>+ Frase</button>`)
+    + `<p class="sub-vista">${pack ? escapar(pack.nombre) : "Tus frases"} · toca una frase para mostrarla en grande; 🔊 la lee con la voz del celular.</p>
+      <input type="search" class="buscar-frases" id="buscar-frases" placeholder="Buscar frase…" value="${escapar(filtro)}">`
+    + (grupos || vacio("No hay frases para este idioma todavía. Agrega las tuyas con «+ Frase»."));
+}
+const fraseDe = (id) => frasesDe(viajeActual().idioma, delViaje("frases")).find((f) => f.id === id);
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "buscar-frases") return;
+  guardarPreferencia("frases-filtro", e.target.value);
+  const pos = e.target.selectionStart;
+  pintarTodo();
+  const nuevo = $("#buscar-frases");
+  nuevo.focus();
+  nuevo.setSelectionRange(pos, pos);
+});
+function mostrarFrase(f) {
+  $("#frase-grande").innerHTML = `<span class="fg-trad">${escapar(f.trad)}</span><span class="fg-es">${escapar(f.es)}</span>`;
+  $("#frase-grande").dataset.id = f.id;
+  $("#dialogo-frase-grande").showModal();
+}
+$("#frase-hablar").addEventListener("click", () => {
+  const f = fraseDe($("#frase-grande").dataset.id);
+  if (f && !hablar(f.trad, viajeActual().idioma)) mostrarToast("Este navegador no puede leer en voz alta.");
+});
+$("#form-frase").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target;
+  cerrarCon($("#dialogo-frase"), () => {
+    estado.datos.frases.push({ id: nuevoId(), viajeId: estado.viajeId, situacion: f.situacion.value, es: f.es.value.trim(), trad: f.trad.value.trim(), pron: f.pron.value.trim() });
+  });
+});
+
+// ---------- avisos al celular (ntfy) ----------
+function pintarAjustesAvisos() {
+  const a = estado.datos.ajustes;
+  const f = $("#form-ntfy");
+  f.servidor.value = a.ntfyServidor || "https://ntfy.sh";
+  f.tema.value = a.ntfyTema || "";
+  f.token.value = a.ntfyToken || "";
+  f.activos.checked = a.avisos !== false;
+  const ultimo = (estado.datos.revisor || []).find((r) => r.id === "ultimo");
+  $("#info-ntfy").innerHTML = !a.ntfyTema
+    ? "Sin configurar. Puedes usar el mismo tema de ntfy de Vigía."
+    : ultimo?.t ? `El revisor de GitHub pasó por última vez el ${new Date(ultimo.t).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}.`
+    : "Falta activar el revisor en GitHub (ver README: secretos VIAJE_TOKEN y VIAJE_CLAVE).";
+}
+$("#form-ntfy").addEventListener("change", (e) => {
+  const f = e.currentTarget;
+  Object.assign(estado.datos.ajustes, { ntfyServidor: f.servidor.value.trim() || "https://ntfy.sh", ntfyTema: f.tema.value.trim(), ntfyToken: f.token.value.trim(), avisos: f.activos.checked });
+  guardar();
+});
+$("#boton-generar-tema").addEventListener("click", () => {
+  const f = $("#form-ntfy");
+  f.tema.value = `viaje-${crypto.getRandomValues(new Uint32Array(2)).reduce((s, n) => s + n.toString(36), "")}`;
+  f.dispatchEvent(new Event("change"));
+});
+$("#boton-probar-ntfy").addEventListener("click", async () => {
+  const a = estado.datos.ajustes;
+  if (!a.ntfyTema) { mostrarToast("Primero escribe o genera un tema."); return; }
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (a.ntfyToken) headers.Authorization = `Bearer ${a.ntfyToken}`;
+    const r = await fetch((a.ntfyServidor || "https://ntfy.sh").replace(/\/+$/, "") + "/", { method: "POST", headers,
+      body: JSON.stringify({ topic: a.ntfyTema, title: "✈️ Viaje", message: "Así te llegarán los avisos del viaje.", tags: ["airplane"] }) });
+    mostrarToast(r.ok ? "Aviso de prueba enviado" : `ntfy respondió ${r.status}`);
+  } catch {
+    mostrarToast("No pude conectar con ntfy.");
+  }
+});
+
+// ---------- clics de la Fase 2 ----------
+document.addEventListener("click", (e) => {
+  const el = (sel) => e.target.closest(sel);
+  let b;
+  if ((b = el("[data-diario]"))) { abrirDiario(b.dataset.diario); return; }
+  if (el("[data-diario-notas]")) { enviarDiarioANotas(); return; }
+  if (el("[data-nuevo-gasto]")) { abrirGasto(null); return; }
+  if ((b = el("[data-editar-gasto]"))) { abrirGasto(b.dataset.editarGasto); return; }
+  if (el("[data-enviar-finanzas]")) { abrirFinanzas(); return; }
+  if ((b = el("[data-mostrar-frase]"))) { const f = fraseDe(b.dataset.mostrarFrase); if (f) mostrarFrase(f); return; }
+  if ((b = el("[data-hablar]"))) { const f = fraseDe(b.dataset.hablar); if (f && !hablar(f.trad, viajeActual().idioma)) mostrarToast("Este navegador no puede leer en voz alta."); return; }
+  if (el("[data-nueva-frase]")) {
+    $("#form-frase").reset();
+    $("#form-frase").situacion.innerHTML = Object.entries(SITUACIONES).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
+    $("#dialogo-frase").showModal();
+    return;
+  }
+  if ((b = el("[data-borrar-frase]"))) { estado.datos.frases = estado.datos.frases.filter((f) => f.id !== b.dataset.borrarFrase); guardar(); pintarTodo(); return; }
+  if ((b = el("[data-ver-lugar]")) && !el("a, button")) { const l = buscar("lugares", b.dataset.verLugar); if (l) { M.irA(l); $("#mapa")?.scrollIntoView({ behavior: "smooth", block: "center" }); } }
+});
 
 // ---------- arranque ----------
 estado.datos = normalizarDatos(clonar(sync.datos));

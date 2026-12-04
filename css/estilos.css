@@ -425,3 +425,61 @@ html[data-estilo="tinta"] .boton-frontera { background: var(--ink); color: var(-
   :is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) main { padding-top: 44px; }
   :is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) main::after { margin-bottom: 10px; }
 }
+
+/* =====================================================================
+   Fase 2
+   ===================================================================== */
+/* Mapa */
+.mapa-caja { position: relative; margin: 6px 0 10px; }
+.mapa { height: min(58vh, 460px); border-radius: var(--radio); overflow: hidden; border: 1px solid var(--borde); background: var(--superficie-2); }
+.mapa .maplibregl-ctrl-attrib { font-size: 10px; }
+.marcador { width: 34px; height: 34px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); display: grid; place-items: center; cursor: pointer;
+  background: var(--superficie); border: 2px solid var(--acento); box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); font-size: 16px; padding: 0; }
+.marcador > span { transform: rotate(45deg); line-height: 1; }
+.marcador.tipo-hotel { border-color: #e03a3a; }
+.marcador.tipo-transporte { border-color: #2f8bd3; }
+.marcador.tipo-atraccion { border-color: #eea42f; }
+.mapa-estado { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2; display: flex; flex-direction: column; gap: 3px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-chico); padding: 10px 12px; font-size: 14px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); }
+.zonas { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-chico); padding: 10px 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.zonas .barra-progreso { flex: none; }
+.lugar[data-ver-lugar] { cursor: pointer; }
+
+/* Diario */
+.diario { display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit; margin-top: 8px; }
+.diario.vacio-diario { color: var(--texto-3); border-style: dashed; }
+.diario-texto { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+.diario-texto.corto { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; color: var(--texto-2); }
+.diario-fotos { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.diario-fotos i { width: 64px; height: 64px; border-radius: 10px; background: var(--superficie-2) center / cover no-repeat; display: grid; place-items: center; font-style: normal; }
+.diario-fotos b { font-size: 13px; color: var(--texto-2); }
+.diario-agregar { display: inline-block; margin-top: 8px; font-size: 13.5px; }
+
+/* Gastos */
+.h-seccion { font-family: var(--font-display); font-size: 22px; margin: 0; flex: 1; }
+.total-gastos { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 6px; }
+.total-gastos b { font-family: var(--font-numeros); font-size: 28px; }
+.gastos { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.gasto { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-chico); padding: 10px 12px; }
+.gasto-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gasto-cuerpo b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gasto-monto { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+#form-gasto .fila-monto { display: flex; gap: 8px; }
+#form-gasto .fila-monto input { flex: 1; min-width: 0; width: auto; font-size: 22px; border: 1px solid var(--borde); background: var(--fondo); border-radius: var(--radio-chico); padding: 7px 11px; }
+#form-gasto .fila-monto select { width: auto; flex: none; }
+.fila-cat { display: grid; grid-template-columns: 1fr 1.3fr; align-items: center; gap: 8px; margin-bottom: 6px; }
+.fila-cat > span { margin: 0; }
+
+/* Frases */
+.buscar-frases { width: 100%; border: 1px solid var(--borde); background: var(--superficie); border-radius: 999px; padding: 8px 14px; font-size: 15px; margin-bottom: 4px; }
+.frases { display: flex; flex-direction: column; gap: 6px; }
+.frase { display: flex; align-items: center; gap: 4px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-chico); padding: 4px 6px 4px 4px; }
+.frase-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 6px 8px; }
+.frase-es { font-size: 13px; color: var(--texto-2); }
+.frase-trad { font-size: 16.5px; font-weight: 700; }
+.frase-pron { font-size: 13px; color: var(--texto-3); font-style: italic; }
+.frase-grande { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 24px; padding: 24px; text-align: center; background: #fff; color: #111; }
+.fg-trad { font-size: clamp(34px, 9vw, 72px); font-weight: 800; line-height: 1.15; }
+.fg-es { font-size: 18px; color: #666; }
+:is(html[data-estilo="gatitos"], html[data-estilo="tinta"]) :is(.gasto, .frase, .zonas, .diario) { border: var(--contorno); }

@@ -1,5 +1,6 @@
 // Documento ↔ registros para el módulo común de sincronización (cada cosa es un registro aparte).
-export const COLECCIONES = ["viajes", "eventos", "lugares", "contactos", "maleta", "documentos", "archivos", "plantillas"];
+// "avisos" y "revisor" los escribe el revisor de GitHub Actions: la app los conserva tal cual.
+export const COLECCIONES = ["viajes", "eventos", "lugares", "contactos", "maleta", "documentos", "archivos", "plantillas", "diario", "gastos", "frases", "avisos", "revisor"];
 
 export function aRegistros(d) {
   const regs = [

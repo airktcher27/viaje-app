@@ -34,9 +34,9 @@
       if (a.fondo) document.querySelector('meta[name="theme-color"]').setAttribute("content", a.fondo);
     } catch {}
   </script>
-  <link rel="stylesheet" href="css/temas.css?v=0.1.0">
-  <link rel="stylesheet" href="css/estilos.css?v=0.1.0">
-  <link rel="stylesheet" href="css/gatitos.css?v=0.1.0">
+  <link rel="stylesheet" href="css/temas.css?v=0.2.0">
+  <link rel="stylesheet" href="css/estilos.css?v=0.2.0">
+  <link rel="stylesheet" href="css/gatitos.css?v=0.2.0">
 </head>
 <body data-vista="hoy">
   <header class="barra">
@@ -61,6 +61,7 @@
     <button type="button" data-vista="contactos"><span class="ico">🆘</span><span>SOS</span></button>
     <button type="button" data-vista="maleta"><span class="ico">🧳</span><span>Maleta</span></button>
     <button type="button" data-vista="dinero"><span class="ico">💱</span><span>Dinero</span></button>
+    <button type="button" data-vista="frases" class="oculto"><span class="ico">💬</span><span>Frases</span></button>
   </nav>
 
   <main id="principal">
@@ -89,7 +90,7 @@
             <option value="it">Italiano</option>
             <option value="otro">Otro</option>
           </select>
-          <div class="ayuda">Las frases útiles llegan en la Fase 2 y solo aparecen si el destino habla otro idioma.</div>
+          <div class="ayuda">La pestaña de frases solo aparece si el destino habla otro idioma.</div>
         </label>
         <p class="error-form" id="error-viaje"></p>
       </div>
@@ -234,6 +235,95 @@
     <div class="visor-pie" id="visor-pie"></div>
   </dialog>
 
+
+  <!-- Diario -->
+  <dialog id="dialogo-diario">
+    <form method="dialog" id="form-diario">
+      <div class="dialogo-cuerpo">
+        <h2 id="titulo-diario">Diario</h2>
+        <label class="campo"><span>¿Qué pasó?</span><textarea name="texto" rows="7" placeholder="Lo que viste, comiste, lo que no quieres olvidar…"></textarea></label>
+        <div class="campo"><span>Fotos</span>
+          <div id="diario-fotos" class="miniaturas"></div>
+          <div class="botones-fila">
+            <label class="boton">📷 Foto<input type="file" accept="image/*" capture="environment" id="diario-camara" hidden></label>
+            <label class="boton">🖼️ Galería<input type="file" accept="image/*" multiple id="diario-galeria" hidden></label>
+          </div>
+          <div class="ayuda">Se reducen para que pesen poco y se suben cifradas a tu repo.</div>
+        </div>
+      </div>
+      <div class="dialogo-pie">
+        <button type="button" class="boton" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton primario" value="ok">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Gasto -->
+  <dialog id="dialogo-gasto">
+    <form method="dialog" id="form-gasto">
+      <div class="dialogo-cuerpo">
+        <h2 id="titulo-gasto">Nuevo gasto</h2>
+        <label class="campo"><span>Monto</span>
+          <div class="fila-monto"><input type="text" name="monto" inputmode="decimal" autocomplete="off" required placeholder="0"><select name="moneda"></select></div></label>
+        <div class="fila-campos">
+          <label class="campo"><span>Categoría</span><select name="categoria"></select></label>
+          <label class="campo"><span>Fecha</span><input type="date" name="fecha" required></label>
+        </div>
+        <label class="campo"><span>En qué <span class="sutil">(opcional)</span></span><input type="text" name="nota" autocomplete="off" placeholder="Almuerzo en Aguas Calientes, taxi…"></label>
+        <p class="ayuda" id="info-gasto"></p>
+      </div>
+      <div class="dialogo-pie">
+        <button type="button" class="boton peligro izquierda oculto" id="boton-borrar-gasto">Borrar</button>
+        <button type="button" class="boton" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton primario" value="ok">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Pasar gastos a Finanzas -->
+  <dialog id="dialogo-finanzas">
+    <form method="dialog" id="form-finanzas">
+      <div class="dialogo-cuerpo">
+        <h2>Pasar gastos a Finanzas</h2>
+        <label class="campo"><span>Cuenta con la que pagaste</span><select name="cuenta"></select></label>
+        <p class="info-sync" id="resumen-finanzas"></p>
+        <div class="campo"><span>Categoría de Finanzas para cada tipo de gasto</span><div id="mapa-categorias"></div></div>
+        <p class="ayuda">Se convierte a la moneda de la cuenta con la tasa guardada; la nota lleva el monto original. Se anota un movimiento por gasto.</p>
+      </div>
+      <div class="dialogo-pie">
+        <button type="button" class="boton" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton primario" value="ok">Pasar a Finanzas</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Frase propia -->
+  <dialog id="dialogo-frase">
+    <form method="dialog" id="form-frase">
+      <div class="dialogo-cuerpo">
+        <h2>Nueva frase</h2>
+        <label class="campo"><span>Situación</span><select name="situacion"></select></label>
+        <label class="campo"><span>En español</span><input type="text" name="es" required autocomplete="off"></label>
+        <label class="campo"><span>En el idioma del viaje</span><input type="text" name="trad" required autocomplete="off"></label>
+        <label class="campo"><span>Cómo se pronuncia <span class="sutil">(opcional)</span></span><input type="text" name="pron" autocomplete="off"></label>
+      </div>
+      <div class="dialogo-pie">
+        <button type="button" class="boton" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton primario" value="ok">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Frase en grande, para mostrarla -->
+  <dialog id="dialogo-frase-grande" class="visor">
+    <div class="visor-barra">
+      <button type="button" class="boton" data-cerrar>✕ Cerrar</button>
+      <div class="visor-titulo"></div>
+      <button type="button" class="boton" id="frase-hablar">🔊 Escuchar</button>
+    </div>
+    <div class="frase-grande" id="frase-grande"></div>
+  </dialog>
+
   <!-- Ajustes -->
   <dialog id="dialogo-ajustes">
     <div class="dialogo-cuerpo">
@@ -255,6 +345,23 @@
         <h3>Sin internet</h3>
         <p class="info-sync" id="info-offline"></p>
         <div class="botones-fila" id="botones-offline"></div>
+      </div>
+      <div class="ajustes-seccion">
+        <h3>Avisos al celular</h3>
+        <form id="form-ntfy" onsubmit="return false">
+          <label class="casilla"><input type="checkbox" name="activos"> Avisarme por ntfy: vuelos y buses el día antes (la noche anterior si salen de madrugada) y 3 h antes; tours 1 h antes y la noche anterior si son temprano; el día que sales del hotel</label>
+          <div class="fila-campos">
+            <label class="campo"><span>Tema de ntfy</span><input type="text" name="tema" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            <label class="campo"><span>Servidor</span><input type="text" name="servidor" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          </div>
+          <label class="campo"><span>Token de ntfy <span class="sutil">(solo si tu servidor lo pide)</span></span><input type="password" name="token" autocomplete="off"></label>
+          <p class="info-sync" id="info-ntfy"></p>
+          <div class="botones-fila">
+            <button type="button" class="boton" id="boton-generar-tema">Generar tema</button>
+            <button type="button" class="boton" id="boton-probar-ntfy">Enviar aviso de prueba</button>
+          </div>
+          <p class="ayuda">Llegan aunque la app esté cerrada: los manda un revisor en GitHub cada 15 minutos. Solo dicen el título y la hora, sin códigos ni direcciones.</p>
+        </form>
       </div>
       <div class="ajustes-seccion">
         <h3>Sincronización</h3>
@@ -321,6 +428,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=0.1.0"></script>
+  <script type="module" src="js/app.js?v=0.2.0"></script>
 </body>
 </html>

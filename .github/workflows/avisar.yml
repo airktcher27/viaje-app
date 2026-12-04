@@ -1,0 +1,47 @@
+# Viaje · avisos al celular. Corre cada 15 minutos (GitHub a veces lo retrasa unos minutos más).
+# Necesita dos secretos del repositorio (Settings → Secrets and variables → Actions):
+#   VIAJE_TOKEN  un token con Contents: Read and write sobre viaje-datos (puede ser el mismo de la app)
+#   VIAJE_CLAVE  tu contraseña de cifrado de Viaje
+name: Avisos del viaje
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: avisos
+  cancel-in-progress: false
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            js
+            revisor
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Mandar los avisos que tocan
+        run: node revisor/avisar.mjs
+        env:
+          VIAJE_TOKEN: ${{ secrets.VIAJE_TOKEN }}
+          VIAJE_CLAVE: ${{ secrets.VIAJE_CLAVE }}
+          VIAJE_DATOS: ${{ github.repository_owner }}/viaje-datos
+      # GitHub apaga los horarios de los repos públicos tras 60 días sin actividad.
+      - name: Mantener el horario activo
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%H%M)" -lt "0015" ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/avisar.yml/enable" >/dev/null || true
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
