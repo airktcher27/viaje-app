@@ -48,4 +48,4 @@ Está pensado para el celular (instalable desde Chrome en Android) y también si
 ## Importar un viaje
 
 *Ajustes → Importar viaje (.json)* acepta `{ "tipo": "viaje", "viaje": {...}, "eventos": [...], "lugares": [...], "contactos": [...] }`.
-Si importas otra vez un archivo con los mismos `id`, el viaje se actualiza sin duplicarse y conserva lo que agregaste aparte.
+Si importas otra vez un archivo con los mismos `id`, el viaje se actualiza sin duplicarse y conserva lo que agregaste aparte. Con `"borrar": { "eventos": ["id"] }` quita lo que ya no va.

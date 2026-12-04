@@ -1406,6 +1406,11 @@ async function importarViaje(input) {
       for (const x of j[col] || []) poner(col, { id: x.id || nuevoId(), viajeId: v.id, ...(col === "maleta" ? { hecho: false, orden: orden++ } : {}), ...x });
     }
     for (const d of j.documentos || []) poner("documentos", { id: d.id || nuevoId(), viajeId: v.id, ...d });
+    // Lo que el archivo pide quitar (p. ej. un pendiente que ya se resolvió).
+    for (const [col, ids] of Object.entries(j.borrar || {})) {
+      if (!["eventos", "lugares", "contactos", "maleta"].includes(col) || !Array.isArray(ids)) continue;
+      estado.datos[col] = estado.datos[col].filter((x) => !(x.viajeId === v.id && ids.includes(x.id)));
+    }
     estado.viajeId = v.id;
     guardarPreferencia("viaje", v.id);
     guardar();
