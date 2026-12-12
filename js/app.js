@@ -1741,17 +1741,26 @@ $("#form-finanzas").addEventListener("submit", async (e) => {
   const v = viajeActual();
   const lista = gastosDelViaje().filter((g) => !g.enviado && convertir(g.monto, g.moneda, mon) != null);
   if (!lista.length) { mostrarToast("No hay gastos para pasar (revisa las tasas de cambio)."); return; }
+  const marcas = [];
   const movs = lista.map((g) => {
     const valor = convertir(g.monto, g.moneda, mon);
     const id = crypto.randomUUID();
-    g.enviado = { cuentaId: cuenta.id, movId: id, en: Date.now() };
+    marcas.push([g, { cuentaId: cuenta.id, movId: id, en: Date.now() }]);
     const original = g.moneda !== mon ? ` (${dinero(g.monto, g.moneda)})` : "";
     // Mismos campos que un movimiento creado en Finanzas (montos en enteros: pesos o centavos).
     return { col: "movs", id, kind: "gasto", date: g.fecha, accountId: cuenta.id, amount: Math.round(valor * 10 ** decimales),
       categoryId: mapa[g.categoria] || "", note: `${v.nombre}: ${g.nota || CATEGORIAS_GASTO[g.categoria]?.nombre || "gasto"}${original}`, createdAt: Date.now() };
   });
   $("#dialogo-finanzas").close();
-  const res = await escribir("finanzas", movs);
+  let res;
+  try {
+    res = await escribir("finanzas", movs);
+  } catch (err) {
+    // No se alcanzó a guardar nada en Finanzas: los gastos quedan sin marcar para volver a intentarlo.
+    mostrarToast(`No se pudieron pasar los gastos a Finanzas (${err.code || err.message || "error"}). Inténtalo de nuevo.`);
+    return;
+  }
+  for (const [g, marca] of marcas) g.enviado = marca;
   guardar();
   pintarTodo();
   mostrarToast(`${movs.length} gasto${movs.length === 1 ? "" : "s"} → ${textoResultado("finanzas", res)}`);

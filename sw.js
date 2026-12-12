@@ -1,11 +1,11 @@
 // Permite abrir la app sin internet. Siempre intenta traer la versión nueva primero.
-const CACHE = "viaje-v0.2.0";
+const CACHE = "viaje-v0.2.1";
 const MAPAS = "viaje-mapas"; // lo maneja js/mapa.js (zonas guardadas)
 const ZONA = "https://tiles.openfreemap.org/__viaje_zona";
 const FUENTES = "viaje-fuentes";
 const ARCHIVOS = [
   "./", "index.html", "css/temas.css", "css/estilos.css", "css/gatitos.css",
-  "js/app.js", "js/nucleo.js", "js/registros.js", "js/archivos.js", "js/mapas.js", "js/mapa.js", "js/frases.js", "js/escritura.js",
+  "js/app.js", "js/nucleo.js", "js/registros.js", "js/archivos.js", "js/mapas.js", "js/mapa.js", "js/frases.js", "js/escritura.js", "js/zonas.js",
   "js/vendor/pdf.min.mjs", "js/vendor/pdf.worker.min.mjs", "js/vendor/maplibre-gl.js", "js/vendor/maplibre-gl.css",
   "js/comun/sync.js", "js/comun/crypto.js", "js/comun/github.js", "js/comun/merge.js",
   "js/comun/store.js", "js/comun/errors.js", "js/comun/documento.js",

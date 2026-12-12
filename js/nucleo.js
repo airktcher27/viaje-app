@@ -1,7 +1,8 @@
 // Núcleo compartido: estado, utilidades, fechas y consultas sobre viajes.
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 export const ESQUEMA = 1;
+import { ZONA_PAIS } from "./zonas.js";
 
 export const estado = { datos: null, viajeId: null };
 
@@ -100,9 +101,9 @@ export function duracionTexto(ms) {
 
 // ---------- catálogos ----------
 export const PAISES = {
-  CO: { nombre: "Colombia", bandera: "🇨🇴", moneda: "COP" },
-  PE: { nombre: "Perú", bandera: "🇵🇪", moneda: "PEN" },
-  EC: { nombre: "Ecuador", bandera: "🇪🇨", moneda: "USD" },
+  CO: { nombre: "Colombia", bandera: "🇨🇴", moneda: "COP", zona: ZONA_PAIS.CO },
+  PE: { nombre: "Perú", bandera: "🇵🇪", moneda: "PEN", zona: ZONA_PAIS.PE },
+  EC: { nombre: "Ecuador", bandera: "🇪🇨", moneda: "USD", zona: ZONA_PAIS.EC },
 };
 export const MONEDAS = {
   COP: { nombre: "Peso colombiano", simbolo: "$", decimales: 0 },

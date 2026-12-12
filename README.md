@@ -3,7 +3,11 @@
 Kit de viaje que funciona **sin internet**: itinerario, documentos, mapas, contactos de emergencia, maleta y conversor de moneda.
 Está pensado para el celular (instalable desde Chrome en Android) y también sirve en el PC. Se sincroniza cifrado con un repo privado de GitHub, igual que tus otras apps.
 
-**Versión 0.2.0** (Fases 1 y 2)
+**Versión 0.2.1** (Fases 1 y 2)
+
+**Novedades de la 0.2.1**
+- Los avisos usan la **hora del país** de cada evento (o del primer país del viaje), no siempre la de Colombia. Así sirven también en viajes a países con otro huso horario o con horario de verano.
+- **Pasar a Finanzas** solo marca los gastos como enviados cuando de verdad quedaron guardados; si algo falla, puedes volver a intentarlo.
 
 **Novedades de la 0.2.0 · Fase 2**
 - **Mapa dentro de la app** (pestaña Mapa), con tus lugares y tu ubicación. **Guardar mapa sin internet** descarga la región y el detalle de calles alrededor de cada lugar

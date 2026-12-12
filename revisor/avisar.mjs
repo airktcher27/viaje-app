@@ -11,8 +11,9 @@
 import { createGithub } from "../js/comun/github.js";
 import { runSync, CAP_GZ } from "../js/comun/sync.js";
 import { pathToFileURL } from "node:url";
+import { instanteLocal, zonaDe } from "../js/zonas.js";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 const VENTANA_MS = 50 * 60 * 1000; // un aviso que se pasó por más de esto (p. ej. GitHub se retrasó mucho) ya no se manda
 const H = 3600 * 1000;
 
@@ -28,8 +29,8 @@ export function memoria() {
   };
 }
 
-// Hora local del viaje → instante. Perú, Ecuador y Colombia: UTC−5 todo el año.
-export const instante = (fecha, hora, zona = "-05:00") => Date.parse(`${fecha}T${hora || "00:00"}:00${zona}`);
+// Hora local del viaje → instante, con la zona horaria del país del evento (o del viaje).
+export const instante = (fecha, hora, zona) => instanteLocal(fecha, hora, zona);
 const horaBonita = (hhmm) => {
   const [h, m] = hhmm.split(":").map(Number);
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h < 12 ? "a. m." : "p. m."}`;
@@ -90,12 +91,11 @@ export async function revisar({ store, ahora = () => Date.now(), fetchFn = fetch
   const cambios = [marca({ col: "revisor", id: "ultimo", t: ahora(), version: VERSION })];
   let mandados = 0;
   if (ajustes.ntfyTema && ajustes.avisos !== false) {
-    const zona = ajustes.zona || "-05:00";
     const enviados = new Set(vivos.filter((r) => r.col === "avisos").map((r) => r.id));
     const viajes = new Map(vivos.filter((r) => r.col === "viajes").map((v) => [v.id, v]));
     const n = ahora();
     for (const e of vivos.filter((r) => r.col === "eventos" && viajes.has(r.viajeId))) {
-      for (const a of avisosDe(e, zona)) {
+      for (const a of avisosDe(e, zonaDe(e, viajes.get(e.viajeId)))) {
         if (enviados.has(a.id) || n < a.en || n > a.en + VENTANA_MS) continue;
         const ok = await mandar(ajustes, a, { fetchFn, url: urlApp ? `${urlApp}#hoy` : "" });
         if (ok) {
