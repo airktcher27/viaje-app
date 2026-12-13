@@ -1,6 +1,6 @@
 // Núcleo compartido: estado, utilidades, fechas y consultas sobre viajes.
 
-export const VERSION = "0.2.1";
+export const VERSION = "0.3.0";
 export const ESQUEMA = 1;
 import { ZONA_PAIS } from "./zonas.js";
 

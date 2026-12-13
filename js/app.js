@@ -27,6 +27,9 @@ const ESTILOS = [
   { id: "tinta", nombre: "Tinta", muestra: ["#ffffff", "#111111", "#e4e3de", "#111111"], letra: "Montserrat, Nunito, sans-serif", peso: 800,
     fuentes: "family=Montserrat:wght@500;600;700;800&family=Nunito:wght@400;600;700;800" },
 ];
+// Sobrio viene de la base común (js/apariencia.js); su letra va dentro de la app, sin Google Fonts.
+if (window.Apariencia?.ESTILO_SOBRIO) ESTILOS.push(window.Apariencia.ESTILO_SOBRIO);
+const Mov = () => window.Movimiento; // js/movimiento.js (con defer): puede faltar, todo funciona igual sin él
 function estiloCompartido() {
   try { const e = localStorage.getItem("apps:estilo"); if (ESTILOS.some((x) => x.id === e)) return e; } catch {}
   return "sereno";
@@ -116,27 +119,65 @@ function aplicarApariencia() {
   raiz.dataset.estilo = estilo.id;
   raiz.dataset.modo = modo;
   raiz.dataset.tema = modo === "claro" ? "claro" : "oscuro";
-  const href = `https://fonts.googleapis.com/css2?${estilo.fuentes}&display=swap`;
   const enlace = $("#fuentes-estilo");
-  if (enlace && enlace.href !== href) enlace.href = href;
+  if (enlace && estilo.fuentes) {
+    const href = `https://fonts.googleapis.com/css2?${estilo.fuentes}&display=swap`;
+    if (enlace.href !== href) enlace.href = href;
+  } else if (enlace) enlace.removeAttribute("href");
   const fondo = getComputedStyle(raiz).getPropertyValue("--bg").trim() || "#1a1d18";
   $('meta[name="theme-color"]').setAttribute("content", fondo);
   try {
     localStorage.setItem("viaje:apariencia", JSON.stringify({ tema, estilo: estilo.id, fondo }));
     localStorage.setItem("apps:estilo", estilo.id);
   } catch {}
+  requestAnimationFrame(medirBarras);
 }
+
+// Alto de la cabecera (y de las pestañas cuando van arriba) para los títulos fijos,
+// y alto de la barra de abajo en el celular para el botón «Volver arriba».
+function medirBarras() {
+  const barra = $(".barra"), p = $("#pestanas");
+  if (!barra || !p) return;
+  const pos = getComputedStyle(p).position;
+  const visibles = p.offsetHeight;
+  const arriba = barra.offsetHeight + (pos === "sticky" ? visibles : 0);
+  const abajo = pos === "fixed" ? visibles : 0;
+  const raiz = document.documentElement.style;
+  raiz.setProperty("--mv-fijo-arriba", `${arriba}px`);
+  raiz.setProperty("--mv-arriba-alto", `${abajo}px`);
+}
+if ("ResizeObserver" in window) { const ro = new ResizeObserver(() => medirBarras()); ro.observe($(".barra")); ro.observe($("#pestanas")); }
+addEventListener("resize", medirBarras);
+
+// Diálogos: en el celular suben desde abajo como hoja; en el PC aparecen en el centro.
+const celular = matchMedia("(max-width: 760px)");
+function claseDialogos() {
+  for (const d of document.querySelectorAll("dialog:not(.visor)")) {
+    d.classList.toggle("mv-hoja", celular.matches);
+    d.classList.toggle("mv-dialogo", !celular.matches);
+  }
+}
+claseDialogos();
+celular.addEventListener("change", claseDialogos);
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => estado.datos && aplicarApariencia());
 
 // ---------- navegación ----------
 const VISTAS = ["hoy", "itinerario", "documentos", "lugares", "contactos", "maleta", "dinero", "frases"];
 let vista = VISTAS.includes(location.hash.slice(1)) ? location.hash.slice(1) : preferencia("vista", "hoy");
+let entrarVista = true; // la próxima pintada es de una vista recién abierta: sus partes entran escalonadas
 function irA(v) {
-  vista = VISTAS.includes(v) ? v : "hoy";
-  guardarPreferencia("vista", vista);
-  history.replaceState(null, "", `#${vista}`);
-  pintarTodo();
-  scrollTo({ top: 0 });
+  const nueva = VISTAS.includes(v) ? v : "hoy";
+  const atras = VISTAS.indexOf(nueva) < VISTAS.indexOf(vista);
+  const cambio = () => {
+    vista = nueva;
+    guardarPreferencia("vista", vista);
+    history.replaceState(null, "", `#${vista}`);
+    entrarVista = true;
+    pintarTodo();
+    scrollTo({ top: 0 });
+  };
+  if (Mov() && nueva !== vista) Mov().transicion(cambio, atras ? { direccion: "atras" } : {});
+  else cambio();
 }
 $("#pestanas").addEventListener("click", (e) => { const b = e.target.closest("[data-vista]"); if (b) irA(b.dataset.vista); });
 window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (VISTAS.includes(v) && v !== vista) irA(v); });
@@ -167,12 +208,26 @@ function pintarTodo() {
   $('#pestanas [data-vista="frases"]').classList.toggle("oculto", !conFrases);
   if (vista === "frases" && !conFrases) vista = "hoy";
   if (vista !== "lugares") M.quitarMapa();
-  if (!v) { cont.innerHTML = vistaSinViajes(); return; }
+  if (!v) { cont.innerHTML = vistaSinViajes(); if (entrarVista) marcarEntrada(cont); return; }
   cont.innerHTML = { hoy: vistaHoy, itinerario: vistaItinerario, documentos: vistaDocumentos, lugares: vistaLugares, contactos: vistaContactos, maleta: vistaMaleta, dinero: vistaDinero, frases: vistaFrases }[vista]();
+  if (entrarVista) marcarEntrada(cont);
   if (vista === "documentos") pintarMiniaturas();
   if (vista === "dinero") calcular();
   if (vista === "lugares") montarMapa();
   if (vista === "hoy" || vista === "itinerario") pintarFotosDiario();
+}
+
+// Entrada escalonada (efecto 1): solo al abrir la app o cambiar de vista, no en cada repintada.
+// Las listas largas (con mv-aparece) aparecen al llegar a ellas y no llevan esta entrada.
+function marcarEntrada(cont) {
+  entrarVista = false;
+  let i = 0;
+  for (const el of cont.children) {
+    if (i > 9) break;
+    if (el.matches(".mv-aparece") || el.querySelector(".mv-aparece")) continue;
+    el.classList.add("mv-entra");
+    el.style.setProperty("--i", String(i++));
+  }
 }
 
 // ---------- piezas comunes ----------
@@ -186,8 +241,8 @@ function vistaSinViajes() {
     <h1>Kit de viaje</h1>
     <p>Itinerario, documentos, mapas, contactos de emergencia, maleta y conversor de moneda en un solo lugar, también sin internet.</p>
     <div class="botones-fila">
-      <button class="boton primario" data-accion-app="nuevo-viaje">+ Crear un viaje</button>
-      <label class="boton">Importar viaje (.json)<input type="file" accept=".json,application/json" data-importar-viaje hidden></label>
+      <button class="boton mv-presiona primario" data-accion-app="nuevo-viaje">+ Crear un viaje</button>
+      <label class="boton mv-presiona">Importar viaje (.json)<input type="file" accept=".json,application/json" data-importar-viaje hidden></label>
     </div>
   </div>`;
 }
@@ -203,7 +258,7 @@ function tarjetaEvento(e, papel = "inicio", { conFecha = false } = {}) {
   const docs = documentosDelViaje().filter((d) => d.eventoId === e.id);
   const lugar = e.lugarId ? buscar("lugares", e.lugarId) : null;
   const notas = e.notas ? `<div class="ev-notas">${escapar(e.notas).replace(/\n/g, "<br>")}</div>` : "";
-  return `<article class="evento tipo-${e.tipo}${papel === "salida" ? " salida" : ""}" data-editar-evento="${e.id}">
+  return `<article class="evento mv-vivo tipo-${e.tipo}${papel === "salida" ? " salida" : ""}" data-editar-evento="${e.id}">
     <div class="ev-icono" aria-hidden="true">${t.icono}</div>
     <div class="ev-cuerpo">
       <div class="ev-hora">${conFecha && e.fecha ? `${fechaCorta(e.fecha)} · ` : ""}${hora}${fin}${e.pais ? ` <span class="ev-pais">${bandera(e.pais)}</span>` : ""}</div>
@@ -295,7 +350,7 @@ function bloqueEmergencias(pais) {
   const lista = ordenarEmergencias(delViaje("contactos").filter((c) => c.tipo === "emergencia" && (!pais || c.pais === pais)));
   if (!lista.length) return "";
   return `<h2 class="subtitulo">Emergencias ${pais ? `en ${PAISES[pais]?.nombre || pais}` : ""}</h2>
-  <div class="botones-sos">${lista.map((c) => `<a class="boton-sos" href="tel:${telefonoLimpio(c.telefono)}"><b>${escapar(c.telefono)}</b><span>${escapar(c.nombre)}</span></a>`).join("")}</div>
+  <div class="botones-sos">${lista.map((c) => `<a class="boton-sos mv-vivo" href="tel:${telefonoLimpio(c.telefono)}"><b>${escapar(c.telefono)}</b><span>${escapar(c.nombre)}</span></a>`).join("")}</div>
   <button class="enlace" data-ir="contactos">Ver todos los contactos →</button>`;
 }
 
@@ -335,12 +390,12 @@ function vistaItinerario() {
     const n = diasEntre(v.inicio, dia) + 1;
     const pais = paisDelDia(dia);
     const ultima = dia === v.fin;
-    return `<section class="dia${dia === hoy ? " hoy" : ""}${dia < hoy ? " pasado" : ""}" id="dia-${dia}">
-      <header class="dia-cabeza">
+    return `<section class="dia mv-aparece${dia === hoy ? " hoy" : ""}${dia < hoy ? " pasado" : ""}" id="dia-${dia}">
+      <header class="dia-cabeza mv-fijo">
         <h2>${fechaCorta(dia)}</h2>
         <span class="dia-n">${n >= 1 && dia <= v.fin ? `Día ${n}` : ""} ${bandera(pais)}</span>
         ${dia === hoy ? chip("Hoy", "hoy") : ""}
-        <button class="boton fantasma boton-chico" data-nuevo-evento="${dia}" aria-label="Agregar el ${fechaCorta(dia)}">+</button>
+        <button class="boton mv-presiona fantasma boton-chico" data-nuevo-evento="${dia}" aria-label="Agregar el ${fechaCorta(dia)}">+</button>
       </header>
       ${evs.length ? `<div class="eventos">${evs.map(({ e, papel }) => tarjetaEvento(e, papel)).join("")}</div>` : ""}
       ${dia >= v.inicio && dia <= v.fin && dia <= hoy ? bloqueDiario(dia, { compacto: true }) : ""}
@@ -349,10 +404,10 @@ function vistaItinerario() {
   }).join("");
   const sinFecha = lista.filter((e) => !e.fecha);
   const conDiario = (estado.datos.diario || []).some((x) => x.viajeId === v.id && x.texto);
-  return tituloVista("Plan", `${conDiario ? `<button class="boton" data-diario-notas title="El diario completo como una nota en Notas › Viajes">📓 Diario a Notas</button>` : ""}<button class="boton primario" data-nuevo-evento="">+ Agregar</button>`)
+  return tituloVista("Plan", `${conDiario ? `<button class="boton mv-presiona" data-diario-notas title="El diario completo como una nota en Notas › Viajes">📓 Diario a Notas</button>` : ""}<button class="boton mv-presiona primario" data-nuevo-evento="">+ Agregar</button>`)
     + `<p class="sub-vista">${rangoFechas(v.inicio, v.fin)} · ${dias.length} días · ${dias.length - 1} noches</p>`
     + html
-    + (sinFecha.length ? `<section class="dia"><header class="dia-cabeza"><h2>Sin fecha</h2></header><div class="eventos">${sinFecha.map((e) => tarjetaEvento(e)).join("")}</div></section>` : "");
+    + (sinFecha.length ? `<section class="dia mv-aparece"><header class="dia-cabeza mv-fijo"><h2>Sin fecha</h2></header><div class="eventos">${sinFecha.map((e) => tarjetaEvento(e)).join("")}</div></section>` : "");
 }
 
 // ---------- Documentos ----------
@@ -365,26 +420,26 @@ function vistaDocumentos() {
   const grupos = Object.entries(CATEGORIAS_DOC).map(([k, c]) => {
     const lista = docs.filter((d) => (d.categoria || "otro") === k).sort((a, b) => (a.persona || "").localeCompare(b.persona || "") || a.nombre.localeCompare(b.nombre));
     if (!lista.length) return "";
-    return `<h2 class="subtitulo">${c.icono} ${c.nombre}</h2><div class="documentos">${lista.map(tarjetaDocumento).join("")}</div>`;
+    return `<h2 class="subtitulo mv-fijo">${c.icono} ${c.nombre}</h2><div class="documentos">${lista.map(tarjetaDocumento).join("")}</div>`;
   }).join("");
-  return tituloVista("Documentos", `<button class="boton primario" data-nuevo-documento>+ Documento</button>`)
+  return tituloVista("Documentos", `<button class="boton mv-presiona primario" data-nuevo-documento>+ Documento</button>`)
     + (frontera.length ? `<button class="boton-frontera" data-frontera>🛂 Modo frontera <span>${frontera.length} ${frontera.length === 1 ? "documento" : "documentos"} a pantalla completa</span></button>` : "")
     + `<div id="estado-archivos" class="ayuda"></div>`
-    + (grupos || vacio("Guarda aquí fotos o PDF de tu cédula o pasaporte, tiquetes, reservas y la asistencia médica. Quedan en el celular para verlos sin internet.", `<button class="boton primario" data-nuevo-documento>+ Agregar el primero</button>`));
+    + (grupos || vacio("Guarda aquí fotos o PDF de tu cédula o pasaporte, tiquetes, reservas y la asistencia médica. Quedan en el celular para verlos sin internet.", `<button class="boton mv-presiona primario" data-nuevo-documento>+ Agregar el primero</button>`));
 }
 
 function tarjetaDocumento(d) {
   const arch = archivosDe(d.id);
   const ev = d.eventoId ? buscar("eventos", d.eventoId) : null;
   const vence = d.vence ? (d.vence < hoyISO() ? chip(`Vencido ${fechaCorta(d.vence)}`, "alerta") : chip(`Vence ${fechaCorta(d.vence)} ${d.vence.slice(0, 4)}`)) : "";
-  return `<article class="documento" data-ver-doc="${d.id}">
+  return `<article class="documento mv-vivo mv-aparece" data-ver-doc="${d.id}">
     <div class="doc-mini" data-miniatura="${arch[0]?.id || ""}">${arch.length ? "" : "📄"}</div>
     <div class="doc-cuerpo">
       <div class="doc-nombre">${escapar(d.nombre)}</div>
       <div class="doc-meta">${d.persona ? `${escapar(d.persona)} · ` : ""}${arch.length} ${arch.length === 1 ? "archivo" : "archivos"}${d.numero ? ` · Nº ${escapar(d.numero)}` : ""}</div>
       <div class="ev-acciones">${vence}${ev ? chip(`${TIPOS_EVENTO[ev.tipo]?.icono || ""} ${escapar(ev.titulo)}`) : ""}${d.viajeId == null ? chip("Todos los viajes") : ""}${d.frontera ? chip("Frontera") : ""}</div>
     </div>
-    <button class="boton fantasma boton-chico" data-editar-documento="${d.id}" aria-label="Editar">✎</button>
+    <button class="boton mv-presiona fantasma boton-chico" data-editar-documento="${d.id}" aria-label="Editar">✎</button>
   </article>`;
 }
 
@@ -422,10 +477,10 @@ function vistaLugares() {
   const grupos = Object.entries(TIPOS_LUGAR).map(([k, t]) => {
     const ls = lista.filter((l) => (l.tipo || "otro") === k).sort((a, b) => a.nombre.localeCompare(b.nombre));
     if (!ls.length) return "";
-    return `<h2 class="subtitulo">${t.icono} ${t.nombre}</h2><div class="lugares">${ls.map(tarjetaLugar).join("")}</div>`;
+    return `<h2 class="subtitulo mv-fijo">${t.icono} ${t.nombre}</h2><div class="lugares">${ls.map(tarjetaLugar).join("")}</div>`;
   }).join("");
   const abierto = preferencia("guia-mapas", true);
-  return tituloVista("Mapa", `<button class="boton primario" data-nuevo-lugar>+ Lugar</button>`)
+  return tituloVista("Mapa", `<button class="boton mv-presiona primario" data-nuevo-lugar>+ Lugar</button>`)
     + `<div class="mapa-caja"><div id="mapa" class="mapa"></div><div id="mapa-estado" class="mapa-estado oculto"></div></div>
     <div class="zonas" id="zonas"></div>`
     + `<details class="tarjeta guia" ${abierto ? "open" : ""} data-guia-mapas>
@@ -438,16 +493,16 @@ function vistaLugares() {
         <li>Desde aquí, <b>Abrir</b> lleva cada punto a la app de mapas que elijas, también en modo avión.</li>
       </ol>
       <div class="botones-fila">
-        <button class="boton primario" data-exportar-mapa="kml">⬇️ Descargar para Organic Maps (.kml)</button>
-        <button class="boton" data-exportar-mapa="gpx">.gpx (OsmAnd y otras)</button>
+        <button class="boton mv-presiona primario" data-exportar-mapa="kml">⬇️ Descargar para Organic Maps (.kml)</button>
+        <button class="boton mv-presiona" data-exportar-mapa="gpx">.gpx (OsmAnd y otras)</button>
       </div>
     </details>`
-    + (grupos || vacio("Agrega hoteles, aeropuertos y sitios para tenerlos en el mapa.", `<button class="boton primario" data-nuevo-lugar>+ Agregar el primero</button>`));
+    + (grupos || vacio("Agrega hoteles, aeropuertos y sitios para tenerlos en el mapa.", `<button class="boton mv-presiona primario" data-nuevo-lugar>+ Agregar el primero</button>`));
 }
 
 function tarjetaLugar(l) {
   const sin = l.lat == null;
-  return `<article class="lugar" ${sin ? "" : `data-ver-lugar="${l.id}"`}>
+  return `<article class="lugar mv-aparece${sin ? "" : " mv-vivo"}" ${sin ? "" : `data-ver-lugar="${l.id}"`}>
     <div class="lugar-cuerpo">
       <div class="lugar-nombre">${escapar(l.nombre)}</div>
       ${l.direccion ? `<div class="ev-dir">${escapar(l.direccion)}</div>` : ""}
@@ -458,7 +513,7 @@ function tarjetaLugar(l) {
         ${sin ? chip("Sin ubicación exacta", "alerta") : `<button class="pildora" data-copiar="${l.lat}, ${l.lon}">${l.lat.toFixed(4)}, ${l.lon.toFixed(4)}</button>`}
       </div>
     </div>
-    <button class="boton fantasma boton-chico" data-editar-lugar="${l.id}" aria-label="Editar">✎</button>
+    <button class="boton mv-presiona fantasma boton-chico" data-editar-lugar="${l.id}" aria-label="Editar">✎</button>
   </article>`;
 }
 
@@ -474,14 +529,14 @@ function vistaContactos() {
     if (!cs.length) return "";
     const emerg = ordenarEmergencias(cs.filter((c) => c.tipo === "emergencia"));
     const otros = cs.filter((c) => c.tipo !== "emergencia");
-    return `<h2 class="subtitulo">${titulo}</h2>
-      ${emerg.length ? `<div class="botones-sos">${emerg.map((c) => `<a class="boton-sos" href="tel:${telefonoLimpio(c.telefono)}"><b>${escapar(c.telefono)}</b><span>${escapar(c.nombre)}</span></a>`).join("")}</div>` : ""}
+    return `<h2 class="subtitulo mv-fijo">${titulo}</h2>
+      ${emerg.length ? `<div class="botones-sos">${emerg.map((c) => `<a class="boton-sos mv-vivo" href="tel:${telefonoLimpio(c.telefono)}"><b>${escapar(c.telefono)}</b><span>${escapar(c.nombre)}</span></a>`).join("")}</div>` : ""}
       <div class="contactos">${otros.map(tarjetaContacto).join("")}</div>`;
   };
   const hoy = hoyISO();
   const actual = hoy >= v.inicio && hoy <= v.fin ? paisDelDia(hoy) : null;
   const ordenPaises = actual ? [actual, ...paises.filter((p) => p !== actual)] : paises;
-  return tituloVista("SOS y contactos", `<button class="boton primario" data-nuevo-contacto>+ Contacto</button>`)
+  return tituloVista("SOS y contactos", `<button class="boton mv-presiona primario" data-nuevo-contacto>+ Contacto</button>`)
     + `<p class="sub-vista">Toca un número para llamar. Funciona sin datos (es una llamada normal).</p>`
     + ordenPaises.map((p) => seccion(p, `${bandera(p)} ${PAISES[p]?.nombre || p}${p === actual ? " · estás aquí" : ""}`)).join("")
     + seccion("", "Generales")
@@ -491,7 +546,7 @@ function vistaContactos() {
 function tarjetaContacto(c) {
   const t = TIPOS_CONTACTO[c.tipo] || TIPOS_CONTACTO.persona;
   const tel = telefonoLimpio(c.telefono);
-  return `<article class="contacto">
+  return `<article class="contacto mv-aparece">
     <div class="ev-icono" aria-hidden="true">${t.icono}</div>
     <div class="lugar-cuerpo">
       <div class="lugar-nombre">${escapar(c.nombre)}</div>
@@ -503,7 +558,7 @@ function tarjetaContacto(c) {
         ${tel && c.whatsapp ? `<a class="pildora accion" href="https://wa.me/${tel.replace("+", "")}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}
       </div>
     </div>
-    <button class="boton fantasma boton-chico" data-editar-contacto="${c.id}" aria-label="Editar">✎</button>
+    <button class="boton mv-presiona fantasma boton-chico" data-editar-contacto="${c.id}" aria-label="Editar">✎</button>
   </article>`;
 }
 
@@ -515,7 +570,7 @@ function vistaMaleta() {
   const plantillas = [...PLANTILLAS_BASE, ...estado.datos.plantillas];
   const html = grupos.map((g) => {
     const ls = items.filter((m) => (m.grupo || "Otros") === g);
-    return `<h2 class="subtitulo">${escapar(g)} <span class="contador">${ls.filter((m) => m.hecho).length}/${ls.length}</span></h2>
+    return `<h2 class="subtitulo mv-fijo">${escapar(g)} <span class="contador">${ls.filter((m) => m.hecho).length}/${ls.length}</span></h2>
       <ul class="lista-maleta">${ls.map((m) => `<li class="${m.hecho ? "hecho" : ""}">
         <label><input type="checkbox" data-maleta="${m.id}" ${m.hecho ? "checked" : ""}> <span>${escapar(m.texto)}</span></label>
         <button class="quitar" data-quitar-maleta="${m.id}" aria-label="Quitar">×</button></li>`).join("")}</ul>`;
@@ -526,14 +581,14 @@ function vistaMaleta() {
         <input type="text" name="texto" placeholder="Agregar algo…" autocomplete="off" required>
         <input type="text" name="grupo" placeholder="Grupo" list="grupos-maleta" autocomplete="off" value="${escapar(preferencia("grupo-maleta", "Otros"))}">
         <datalist id="grupos-maleta">${[...new Set([...grupos, "Ropa", "Aseo", "Botiquín", "Documentos", "Dinero", "Tecnología", "Otros"])].map((g) => `<option value="${escapar(g)}">`).join("")}</datalist>
-        <button class="boton primario">+</button>
+        <button class="boton mv-presiona primario">+</button>
       </form>
-      <div class="chips plantillas"><span class="sutil">Plantillas:</span>${plantillas.map((p) => `<button class="chip" data-plantilla="${p.id}">+ ${escapar(p.nombre)}</button>`).join("")}</div>`
+      <div class="chips plantillas"><span class="sutil">Plantillas:</span>${plantillas.map((p) => `<button class="chip mv-presiona" data-plantilla="${p.id}">+ ${escapar(p.nombre)}</button>`).join("")}</div>`
     + (html || vacio("Elige una o varias plantillas para empezar; solo se agrega lo que no esté ya en la lista."))
     + (items.length ? `<div class="botones-fila pie-vista">
-        <button class="boton" data-maleta-accion="desmarcar">Desmarcar todo (para el regreso)</button>
-        <button class="boton" data-maleta-accion="plantilla">Guardar como plantilla</button>
-        <button class="boton peligro" data-maleta-accion="vaciar">Vaciar lista</button></div>` : "");
+        <button class="boton mv-presiona" data-maleta-accion="desmarcar">Desmarcar todo (para el regreso)</button>
+        <button class="boton mv-presiona" data-maleta-accion="plantilla">Guardar como plantilla</button>
+        <button class="boton mv-presiona peligro" data-maleta-accion="vaciar">Vaciar lista</button></div>` : "");
 }
 
 // ---------- Dinero ----------
@@ -553,13 +608,13 @@ function vistaDinero() {
         <div class="fila-monto"><input type="number" id="monto" inputmode="decimal" step="any" min="0" value="${escapar(preferencia("monto", "100"))}">
         <select id="moneda-desde">${Object.keys(MONEDAS).map((m) => `<option value="${m}" ${m === desde ? "selected" : ""}>${m}</option>`).join("")}</select></div>
       </label>
-      <div class="chips" id="atajos-monto">${[10, 20, 50, 100, 500].map((n) => `<button class="chip" data-monto="${n}">${n}</button>`).join("")}</div>
+      <div class="chips" id="atajos-monto">${[10, 20, 50, 100, 500].map((n) => `<button class="chip mv-presiona" data-monto="${n}">${n}</button>`).join("")}</div>
       <div id="resultados" class="resultados-conversion"></div>
     </div>
     <p class="ayuda">${t.valores ? `Tasas del ${cuando}${t.fuente === "manual" ? " (escritas a mano)" : " (open.er-api.com)"}. Sin internet se usan estas.` : "Aún no hay tasas guardadas: ábrela con internet o escríbelas a mano."}</p>
     <div class="botones-fila">
-      <button class="boton" data-tasas="actualizar">↻ Actualizar tasas</button>
-      <button class="boton" data-tasas="manual">Escribir tasa a mano</button>
+      <button class="boton mv-presiona" data-tasas="actualizar">↻ Actualizar tasas</button>
+      <button class="boton mv-presiona" data-tasas="manual">Escribir tasa a mano</button>
     </div>
     <h2 class="subtitulo">Tabla rápida</h2>
     <div id="tabla-rapida"></div>
@@ -754,7 +809,7 @@ function abrirViaje(id) {
 }
 function pintarPaisesViaje() {
   $("#viaje-paises").innerHTML = Object.entries(PAISES).map(([k, p]) =>
-    `<button type="button" class="chip" data-pais="${k}" aria-pressed="${paisesElegidos.includes(k)}">${p.bandera} ${p.nombre}</button>`).join("");
+    `<button type="button" class="chip mv-presiona" data-pais="${k}" aria-pressed="${paisesElegidos.includes(k)}">${p.bandera} ${p.nombre}</button>`).join("");
 }
 $("#viaje-paises").addEventListener("click", (e) => {
   const b = e.target.closest("[data-pais]");
@@ -809,7 +864,7 @@ function abrirEvento(id, fecha = null) {
   $("#dialogo-evento").showModal();
 }
 function pintarTipoEvento() {
-  $("#evento-tipos").innerHTML = Object.entries(TIPOS_EVENTO).map(([k, t]) => `<button type="button" class="chip" data-tipo="${k}" aria-pressed="${k === tipoEvento}">${t.icono} ${t.nombre}</button>`).join("");
+  $("#evento-tipos").innerHTML = Object.entries(TIPOS_EVENTO).map(([k, t]) => `<button type="button" class="chip mv-presiona" data-tipo="${k}" aria-pressed="${k === tipoEvento}">${t.icono} ${t.nombre}</button>`).join("");
   const hotel = tipoEvento === "hotel";
   const transp = ["vuelo", "bus", "tren"].includes(tipoEvento);
   $("#et-fecha").textContent = hotel ? "Llegada (check-in)" : transp ? "Sale" : "Fecha";
@@ -1085,7 +1140,7 @@ async function pintarVisor() {
   cuerpo.dataset.giro = giro;
   $("#visor-titulo").innerHTML = `${escapar(d.nombre)}${d.persona ? ` <span class="sutil">· ${escapar(d.persona)}</span>` : ""}${d.numero ? ` <span class="sutil">· Nº ${escapar(d.numero)}</span>` : ""}`;
   $("#visor-pie").innerHTML = secuencia.length > 1
-    ? `<button class="boton" data-paso="-1" ${posicion === 0 ? "disabled" : ""}>← Anterior</button><span>${posicion + 1} de ${secuencia.length}</span><button class="boton" data-paso="1" ${posicion === secuencia.length - 1 ? "disabled" : ""}>Siguiente →</button>`
+    ? `<button class="boton mv-presiona" data-paso="-1" ${posicion === 0 ? "disabled" : ""}>← Anterior</button><span>${posicion + 1} de ${secuencia.length}</span><button class="boton mv-presiona" data-paso="1" ${posicion === secuencia.length - 1 ? "disabled" : ""}>Siguiente →</button>`
     : `<span class="sutil">Sube el brillo de la pantalla si lo van a escanear.</span>`;
   const arch = archivosDe(d.id);
   cuerpo.innerHTML = arch.length ? "" : `<p class="visor-vacio">Este documento no tiene archivos.${d.notas ? `<br><br>${escapar(d.notas)}` : ""}</p>`;
@@ -1163,23 +1218,35 @@ const TEXTO_SYNC = {
   [ESTADOS.ERROR]: "Error",
   [ESTADOS.SIN_CONEXION]: "Sin conexión",
 };
+// Check que se dibuja (12) cuando termina de sincronizar.
+const CHECK_SYNC = (dibujar) => `<svg viewBox="0 0 12 12" aria-hidden="true"><path${dibujar ? ' class="mv-trazo" pathLength="1"' : ""} d="M2.2 6.4 4.8 9 9.8 3.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function ponerAvisos(html) {
+  const avisos = $("#avisos");
+  if (avisos.dataset.html === html) return; // mismo aviso: no se vuelve a animar
+  avisos.dataset.html = html;
+  avisos.innerHTML = html;
+}
 function pintarEstadoSync(e, mensaje) {
   const b = $("#boton-sync");
+  const antes = b.dataset.estado;
   b.dataset.estado = e;
+  if (e !== antes) {
+    const punto = $(".punto", b);
+    punto.innerHTML = e === ESTADOS.SINCRONIZADO ? CHECK_SYNC(antes === ESTADOS.SINCRONIZANDO || antes === ESTADOS.PENDIENTE) : "";
+  }
   $(".texto", b).textContent = TEXTO_SYNC[e] || e;
   b.title = mensaje || TEXTO_SYNC[e] || "";
-  const avisos = $("#avisos");
   if (e === ESTADOS.ERROR) {
-    avisos.innerHTML = `<div class="aviso alerta"><p><b>No se pudo sincronizar.</b> ${escapar(mensaje)} Todo sigue guardado en este dispositivo.</p>
-      <button class="boton" data-accion-app="reintentar">Reintentar</button></div>`;
+    ponerAvisos(`<div class="aviso alerta mv-aviso"><p><b>No se pudo sincronizar.</b> ${escapar(mensaje)} Todo sigue guardado en este dispositivo.</p>
+      <button class="boton mv-presiona" data-accion-app="reintentar">Reintentar</button></div>`);
   } else if (e === ESTADOS.BLOQUEADO) {
-    avisos.innerHTML = `<div class="aviso alerta"><p>${escapar(mensaje || "Escribe tu contraseña de cifrado para sincronizar en este dispositivo.")}</p>
-      <button class="boton primario" data-accion-app="desbloquear">Escribir contraseña</button></div>`;
+    ponerAvisos(`<div class="aviso alerta mv-aviso"><p>${escapar(mensaje || "Escribe tu contraseña de cifrado para sincronizar en este dispositivo.")}</p>
+      <button class="boton mv-presiona primario" data-accion-app="desbloquear">Escribir contraseña</button></div>`);
   } else if (e === ESTADOS.SIN_CONFIGURAR && !preferencia("aviso-sync-oculto", false) && estado.datos?.viajes.length) {
-    avisos.innerHTML = `<div class="aviso"><p>El viaje está guardado solo en este dispositivo. Conecta tu repo privado de GitHub para tenerlo también en el PC o el celular.</p>
-      <button class="boton primario" data-accion-app="conectar">Conectar</button>
-      <button class="boton fantasma" data-accion-app="ocultar-aviso-sync">Después</button></div>`;
-  } else avisos.innerHTML = "";
+    ponerAvisos(`<div class="aviso mv-aviso"><p>El viaje está guardado solo en este dispositivo. Conecta tu repo privado de GitHub para tenerlo también en el PC o el celular.</p>
+      <button class="boton mv-presiona primario" data-accion-app="conectar">Conectar</button>
+      <button class="boton mv-presiona fantasma" data-accion-app="ocultar-aviso-sync">Después</button></div>`);
+  } else ponerAvisos("");
   if ($("#dialogo-ajustes").open) pintarAjustesSync();
 }
 
@@ -1192,13 +1259,14 @@ let temporizadorToast;
 function mostrarToast(texto, { deshacer = null } = {}) {
   document.querySelector(".toast")?.remove();
   const t = document.createElement("div");
-  t.className = "toast";
+  t.className = "toast mv-aviso";
   t.setAttribute("role", "status");
   t.innerHTML = `<span>${escapar(texto)}</span>${deshacer ? `<button>Deshacer</button>` : ""}`;
-  if (deshacer) $("button", t).onclick = () => { deshacer(); t.remove(); };
+  const quitarToast = () => (Mov() ? Mov().quitar(t) : t.remove());
+  if (deshacer) $("button", t).onclick = () => { deshacer(); quitarToast(); };
   (document.querySelector("dialog[open]") || document.body).append(t);
   clearTimeout(temporizadorToast);
-  temporizadorToast = setTimeout(() => t.remove(), deshacer ? 6000 : 3500);
+  temporizadorToast = setTimeout(quitarToast, deshacer ? 6000 : 3500);
 }
 ganchos.guardar = guardar;
 ganchos.pintar = pintarTodo;
@@ -1215,7 +1283,13 @@ document.addEventListener("click", (e) => {
       case "olvidar-clave":
         if (confirm("¿Olvidar la contraseña en este dispositivo? Se pedirá otra vez al sincronizar.")) sync.olvidarContrasena();
         break;
-      case "ocultar-aviso-sync": guardarPreferencia("aviso-sync-oculto", true); $("#avisos").innerHTML = ""; break;
+      case "ocultar-aviso-sync": {
+        guardarPreferencia("aviso-sync-oculto", true);
+        const a = $("#avisos .aviso");
+        $("#avisos").dataset.html = "";
+        if (a && Mov()) Mov().quitar(a); else $("#avisos").innerHTML = "";
+        break;
+      }
       case "desconectar":
         if (confirm("¿Desconectar este dispositivo de GitHub? Todo sigue aquí y en GitHub; solo deja de sincronizar.")) sync.desconectar();
         break;
@@ -1253,19 +1327,23 @@ function pintarAjustesApariencia() {
   $("#opciones-estilo").innerHTML = ESTILOS.map((x) => `<button type="button" class="estilo-opcion" data-estilo="${x.id}" aria-pressed="${x.id === a.estilo}">
     <span class="mini" style="background:${x.muestra[0]}" aria-hidden="true"><i style="background:${x.muestra[1]}"></i><i style="background:${x.muestra[2]}"></i><i style="background:${x.muestra[3]}"></i></span>
     <span class="nombre-estilo" style="font-family:${x.letra};font-weight:${x.peso}">${x.nombre}</span></button>`).join("");
+  $("#seccion-tono").classList.toggle("oculto", a.estilo !== "sobrio" || !window.Apariencia);
+  window.Apariencia?.pintarTonos($("#opciones-tono"), () => aplicarApariencia());
+  window.Apariencia?.pintarMovimiento($("#opciones-movimiento"));
 }
+function cambiarTema(e, cambio) { if (Mov()) Mov().cambiarTema(e, cambio); else cambio(); }
 $("#opciones-tema").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tema]");
   if (!b) return;
   try { localStorage.setItem(K_TEMA, b.dataset.tema); } catch {}
-  aplicarApariencia();
+  cambiarTema(e, aplicarApariencia);
   pintarAjustesApariencia();
 });
 $("#opciones-estilo").addEventListener("click", (e) => {
   const b = e.target.closest("[data-estilo]");
   if (!b) return;
   estado.datos.ajustes.estilo = b.dataset.estilo;
-  aplicarApariencia();
+  cambiarTema(e, aplicarApariencia);
   pintarAjustesApariencia();
   guardar();
 });
@@ -1282,8 +1360,8 @@ async function pintarAjustesOffline() {
     if (navigator.storage?.persisted && !(await navigator.storage.persisted())) partes.push("Toca «Guardar de forma permanente» para que Android no borre los datos si falta espacio.");
   } catch {}
   $("#info-offline").innerHTML = partes.join("<br>");
-  $("#botones-offline").innerHTML = `<button class="boton" data-accion-app="bajar-archivos">Bajar/subir documentos ahora</button>
-    <button class="boton" id="boton-persistir">Guardar de forma permanente</button>`;
+  $("#botones-offline").innerHTML = `<button class="boton mv-presiona" data-accion-app="bajar-archivos">Bajar/subir documentos ahora</button>
+    <button class="boton mv-presiona" id="boton-persistir">Guardar de forma permanente</button>`;
   $("#boton-persistir").onclick = async () => {
     const ok = await navigator.storage?.persist?.().catch(() => false);
     mostrarToast(ok ? "Listo: Android no borrará estos datos." : "El navegador no lo permitió (instala la app en la pantalla de inicio e inténtalo otra vez).");
@@ -1297,17 +1375,17 @@ function pintarAjustesSync() {
   const botones = $("#botones-sync");
   if (!c) {
     info.textContent = "No está conectada. El viaje vive solo en este dispositivo.";
-    botones.innerHTML = `<button class="boton primario" data-accion-app="conectar">Conectar con GitHub</button>`;
+    botones.innerHTML = `<button class="boton mv-presiona primario" data-accion-app="conectar">Conectar con GitHub</button>`;
     return;
   }
   const cuandoSync = sync.ultimaSincronizacion ? new Date(sync.ultimaSincronizacion).toLocaleString("es-CO") : "aún no";
   info.innerHTML = `Conectada a <code>${escapar(c.usuario)}/${escapar(c.repo)}</code> · ${escapar(TEXTO_SYNC[sync.estado])} · última revisión: ${escapar(cuandoSync)}`;
   botones.innerHTML = `
-    <button class="boton" data-accion-app="sincronizar-ya">Sincronizar ahora</button>
-    ${sync.estado === ESTADOS.BLOQUEADO ? `<button class="boton" data-accion-app="desbloquear">Escribir contraseña</button>` : ""}
-    <button class="boton" data-accion-app="conectar">Cambiar conexión</button>
-    <button class="boton" data-accion-app="olvidar-clave">Olvidar contraseña aquí</button>
-    <button class="boton peligro" data-accion-app="desconectar">Desconectar</button>`;
+    <button class="boton mv-presiona" data-accion-app="sincronizar-ya">Sincronizar ahora</button>
+    ${sync.estado === ESTADOS.BLOQUEADO ? `<button class="boton mv-presiona" data-accion-app="desbloquear">Escribir contraseña</button>` : ""}
+    <button class="boton mv-presiona" data-accion-app="conectar">Cambiar conexión</button>
+    <button class="boton mv-presiona" data-accion-app="olvidar-clave">Olvidar contraseña aquí</button>
+    <button class="boton mv-presiona peligro" data-accion-app="desconectar">Desconectar</button>`;
 }
 
 function abrirConectar() {
@@ -1591,8 +1669,8 @@ async function pintarZonas() {
       ? `✅ Mapa guardado para usar sin internet${info ? ` (${fechaCorta(hoyISO(new Date(info.fecha)))} · ${(info.bytes / 1048576).toFixed(1)} MB)` : ""}. Si agregas lugares, guárdalo otra vez.`
       : `Guarda el mapa de tus ${delViaje("lugares").filter((l) => l.lat != null).length} lugares para verlo sin internet: unas ${plan} piezas del mapa (máximo 50 MB). Hazlo con wifi.`}</div>
     <div class="botones-fila">
-      <button class="boton ${r.guardada ? "" : "primario"}" data-zona="guardar" ${navigator.onLine ? "" : "disabled"}>⬇️ ${r.guardada ? "Actualizar mapa guardado" : "Guardar mapa sin internet"}</button>
-      ${r.teselas ? `<button class="boton fantasma" data-zona="borrar">Borrar mapa guardado</button>` : ""}
+      <button class="boton mv-presiona ${r.guardada ? "" : "primario"}" data-zona="guardar" ${navigator.onLine ? "" : "disabled"}>⬇️ ${r.guardada ? "Actualizar mapa guardado" : "Guardar mapa sin internet"}</button>
+      ${r.teselas ? `<button class="boton mv-presiona fantasma" data-zona="borrar">Borrar mapa guardado</button>` : ""}
     </div>`;
 }
 document.addEventListener("click", async (e) => {
@@ -1637,7 +1715,7 @@ function vistaGastos() {
     return t ? `<span class="pildora">${c.icono} ${c.nombre} · ${dinero(t, "COP")}</span>` : "";
   }).join("");
   const sinEnviar = lista.filter((g) => !g.enviado).length;
-  return `<div class="vista-cabeza" style="margin-top:26px"><h2 class="h-seccion">Gastos del viaje</h2><button class="boton primario" data-nuevo-gasto>+ Gasto</button></div>
+  return `<div class="vista-cabeza" style="margin-top:26px"><h2 class="h-seccion">Gastos del viaje</h2><button class="boton mv-presiona primario" data-nuevo-gasto>+ Gasto</button></div>
     ${lista.length ? `<div class="total-gastos"><span class="sutil">Total aproximado</span><b>${dinero(totalCOP, "COP")}</b></div><div class="ev-acciones">${porCat}</div>` : `<p class="vacio">Anota lo que gastas (en soles, dólares o pesos) y al final lo pasas a Finanzas.</p>`}
     <div class="gastos">${lista.map((g) => {
       const c = CATEGORIAS_GASTO[g.categoria] || CATEGORIAS_GASTO.otros;
@@ -1648,7 +1726,7 @@ function vistaGastos() {
         <span class="gasto-monto"><b>${dinero(g.monto, g.moneda)}</b>${cop != null ? `<span class="doc-meta">≈ ${dinero(cop, "COP")}</span>` : ""}</span>
       </button>`;
     }).join("")}</div>
-    ${sinEnviar ? `<div class="botones-fila pie-vista"><button class="boton" data-enviar-finanzas>💰 Pasar ${sinEnviar} gasto${sinEnviar === 1 ? "" : "s"} a Finanzas</button></div>` : ""}`;
+    ${sinEnviar ? `<div class="botones-fila pie-vista"><button class="boton mv-presiona" data-enviar-finanzas>💰 Pasar ${sinEnviar} gasto${sinEnviar === 1 ? "" : "s"} a Finanzas</button></div>` : ""}`;
 }
 
 let gastoEditando = null;
@@ -1781,11 +1859,11 @@ function vistaFrases() {
         <span class="frase-trad">${escapar(f.trad)}</span>
         ${f.pron ? `<span class="frase-pron">${escapar(f.pron)}</span>` : ""}
       </button>
-      <button class="boton fantasma boton-chico" data-hablar="${escapar(f.id)}" aria-label="Escuchar">🔊</button>
-      ${f.propia ? `<button class="boton fantasma boton-chico" data-borrar-frase="${escapar(f.id)}" aria-label="Borrar">×</button>` : ""}
+      <button class="boton mv-presiona fantasma boton-chico" data-hablar="${escapar(f.id)}" aria-label="Escuchar">🔊</button>
+      ${f.propia ? `<button class="boton mv-presiona fantasma boton-chico" data-borrar-frase="${escapar(f.id)}" aria-label="Borrar">×</button>` : ""}
     </article>`).join("")}</div>`;
   }).join("");
-  return tituloVista("Frases", `<button class="boton primario" data-nueva-frase>+ Frase</button>`)
+  return tituloVista("Frases", `<button class="boton mv-presiona primario" data-nueva-frase>+ Frase</button>`)
     + `<p class="sub-vista">${pack ? escapar(pack.nombre) : "Tus frases"} · toca una frase para mostrarla en grande; 🔊 la lee con la voz del celular.</p>
       <input type="search" class="buscar-frases" id="buscar-frases" placeholder="Buscar frase…" value="${escapar(filtro)}">`
     + (grupos || vacio("No hay frases para este idioma todavía. Agrega las tuyas con «+ Frase»."));

@@ -20,26 +20,32 @@
         panel: "family=Space+Grotesk:wght@400;500;600;700&family=DotGothic16",
         gatitos: "family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800",
         tinta: "family=Montserrat:wght@500;600;700;800&family=Nunito:wght@400;600;700;800",
+        sobrio: "", // Sobrio trae su letra dentro de la app (css/fuentes-sobrio.css)
       };
       const a = JSON.parse(localStorage.getItem("viaje:apariencia") || "{}");
       const raiz = document.documentElement;
       const pedido = a.estilo || localStorage.getItem("apps:estilo");
-      const estilo = FUENTES[pedido] ? pedido : "sereno";
+      const estilo = Object.prototype.hasOwnProperty.call(FUENTES, pedido) ? pedido : "sereno";
       const modo = a.tema === "claro" || a.tema === "oscuro" || a.tema === "negro" ? a.tema
         : (matchMedia("(prefers-color-scheme: light)").matches ? "claro" : "oscuro");
       raiz.dataset.estilo = estilo;
       raiz.dataset.modo = modo;
       raiz.dataset.tema = modo === "claro" ? "claro" : "oscuro";
-      document.getElementById("fuentes-estilo").href = "https://fonts.googleapis.com/css2?" + FUENTES[estilo] + "&display=swap";
+      const enlace = document.getElementById("fuentes-estilo");
+      if (FUENTES[estilo]) enlace.href = "https://fonts.googleapis.com/css2?" + FUENTES[estilo] + "&display=swap"; else enlace.removeAttribute("href");
       if (a.fondo) document.querySelector('meta[name="theme-color"]').setAttribute("content", a.fondo);
     } catch {}
   </script>
-  <link rel="stylesheet" href="css/temas.css?v=0.2.0">
-  <link rel="stylesheet" href="css/estilos.css?v=0.2.0">
-  <link rel="stylesheet" href="css/gatitos.css?v=0.2.0">
+  <script src="js/apariencia.js?v=0.3.0"></script>
+  <link rel="stylesheet" href="css/temas.css?v=0.3.0">
+  <link rel="stylesheet" href="css/fuentes-sobrio.css?v=0.3.0">
+  <link rel="stylesheet" href="css/movimiento.css?v=0.3.0">
+  <link rel="stylesheet" href="css/estilos.css?v=0.3.0">
+  <link rel="stylesheet" href="css/gatitos.css?v=0.3.0">
+  <script src="js/movimiento.js?v=0.3.0" defer></script>
 </head>
 <body data-vista="hoy">
-  <header class="barra">
+  <header class="barra mv-vt-cabecera">
     <div class="marca">
       <span class="marca-icono" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 9.5 21 3l-6.5 18-3-7.5zM11.5 13.5 21 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>
       <span class="marca-texto">Viaje</span>
@@ -47,21 +53,21 @@
     <select id="selector-viaje" class="selector" aria-label="Viaje"></select>
     <div class="espaciador"></div>
     <span id="sin-red" class="sin-red oculto" title="Sin internet: todo sigue funcionando con lo guardado en este dispositivo">Sin internet</span>
-    <button id="boton-sync" class="boton fantasma estado-sync" data-estado="sin-configurar" title="Sincronización">
+    <button id="boton-sync" class="boton mv-presiona fantasma estado-sync" data-estado="sin-configurar" title="Sincronización">
       <span class="punto"></span><span class="texto">Sin conectar</span>
     </button>
-    <button id="boton-ajustes" class="boton boton-icono" title="Ajustes" aria-label="Ajustes">⚙︎</button>
+    <button id="boton-ajustes" class="boton mv-presiona boton-icono" title="Ajustes" aria-label="Ajustes">⚙︎</button>
   </header>
 
-  <nav class="pestanas" id="pestanas" aria-label="Secciones">
-    <button type="button" data-vista="hoy"><span class="ico">☀️</span><span>Hoy</span></button>
-    <button type="button" data-vista="itinerario"><span class="ico">🗓️</span><span>Plan</span></button>
-    <button type="button" data-vista="documentos"><span class="ico">🪪</span><span>Docs</span></button>
-    <button type="button" data-vista="lugares"><span class="ico">🗺️</span><span>Mapa</span></button>
-    <button type="button" data-vista="contactos"><span class="ico">🆘</span><span>SOS</span></button>
-    <button type="button" data-vista="maleta"><span class="ico">🧳</span><span>Maleta</span></button>
-    <button type="button" data-vista="dinero"><span class="ico">💱</span><span>Dinero</span></button>
-    <button type="button" data-vista="frases" class="oculto"><span class="ico">💬</span><span>Frases</span></button>
+  <nav class="pestanas mv-vt-barra" id="pestanas" aria-label="Secciones">
+    <button type="button" class="mv-presiona" data-vista="hoy"><span class="ico">☀️</span><span>Hoy</span></button>
+    <button type="button" class="mv-presiona" data-vista="itinerario"><span class="ico">🗓️</span><span>Plan</span></button>
+    <button type="button" class="mv-presiona" data-vista="documentos"><span class="ico">🪪</span><span>Docs</span></button>
+    <button type="button" class="mv-presiona" data-vista="lugares"><span class="ico">🗺️</span><span>Mapa</span></button>
+    <button type="button" class="mv-presiona" data-vista="contactos"><span class="ico">🆘</span><span>SOS</span></button>
+    <button type="button" class="mv-presiona" data-vista="maleta"><span class="ico">🧳</span><span>Maleta</span></button>
+    <button type="button" class="mv-presiona" data-vista="dinero"><span class="ico">💱</span><span>Dinero</span></button>
+    <button type="button" class="mv-presiona oculto" data-vista="frases"><span class="ico">💬</span><span>Frases</span></button>
   </nav>
 
   <main id="principal">
@@ -70,7 +76,7 @@
   </main>
 
   <!-- Viaje -->
-  <dialog id="dialogo-viaje">
+  <dialog id="dialogo-viaje" class="mv-dialogo">
     <form method="dialog" id="form-viaje">
       <div class="dialogo-cuerpo">
         <h2 id="titulo-viaje">Nuevo viaje</h2>
@@ -95,15 +101,15 @@
         <p class="error-form" id="error-viaje"></p>
       </div>
       <div class="dialogo-pie">
-        <button type="button" class="boton peligro izquierda oculto" id="boton-borrar-viaje">Borrar</button>
-        <button type="button" class="boton" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton primario" value="ok">Guardar</button>
+        <button type="button" class="boton mv-presiona peligro izquierda oculto" id="boton-borrar-viaje">Borrar</button>
+        <button type="button" class="boton mv-presiona" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton mv-presiona primario" value="ok">Guardar</button>
       </div>
     </form>
   </dialog>
 
   <!-- Evento del itinerario -->
-  <dialog id="dialogo-evento">
+  <dialog id="dialogo-evento" class="mv-dialogo">
     <form method="dialog" id="form-evento">
       <div class="dialogo-cuerpo">
         <h2 id="titulo-evento">Nuevo en el plan</h2>
@@ -134,15 +140,15 @@
         <p class="error-form" id="error-evento"></p>
       </div>
       <div class="dialogo-pie">
-        <button type="button" class="boton peligro izquierda oculto" id="boton-borrar-evento">Borrar</button>
-        <button type="button" class="boton" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton primario" value="ok">Guardar</button>
+        <button type="button" class="boton mv-presiona peligro izquierda oculto" id="boton-borrar-evento">Borrar</button>
+        <button type="button" class="boton mv-presiona" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton mv-presiona primario" value="ok">Guardar</button>
       </div>
     </form>
   </dialog>
 
   <!-- Lugar -->
-  <dialog id="dialogo-lugar">
+  <dialog id="dialogo-lugar" class="mv-dialogo">
     <form method="dialog" id="form-lugar">
       <div class="dialogo-cuerpo">
         <h2 id="titulo-lugar">Nuevo lugar</h2>
@@ -150,21 +156,21 @@
         <label class="campo"><span>Tipo</span><select name="tipo" id="lugar-tipo"></select></label>
         <label class="campo"><span>Ubicación</span><input type="text" name="ubicacion" autocomplete="off" placeholder="Pega un enlace de Google Maps o «-13.52, -71.97»">
           <div class="ayuda" id="ayuda-ubicacion">En Google Maps: mantén presionado el sitio → copia las coordenadas o «Compartir → Copiar enlace».</div></label>
-        <div class="botones-fila" style="margin:-4px 0 12px"><button type="button" class="boton" id="boton-aqui">📍 Usar mi ubicación</button></div>
+        <div class="botones-fila" style="margin:-4px 0 12px"><button type="button" class="boton mv-presiona" id="boton-aqui">📍 Usar mi ubicación</button></div>
         <label class="campo"><span>Dirección</span><input type="text" name="direccion" autocomplete="off"></label>
         <label class="campo"><span>Notas</span><textarea name="notas" rows="3"></textarea></label>
         <p class="error-form" id="error-lugar"></p>
       </div>
       <div class="dialogo-pie">
-        <button type="button" class="boton peligro izquierda oculto" id="boton-borrar-lugar">Borrar</button>
-        <button type="button" class="boton" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton primario" value="ok">Guardar</button>
+        <button type="button" class="boton mv-presiona peligro izquierda oculto" id="boton-borrar-lugar">Borrar</button>
+        <button type="button" class="boton mv-presiona" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton mv-presiona primario" value="ok">Guardar</button>
       </div>
     </form>
   </dialog>
 
   <!-- Contacto -->
-  <dialog id="dialogo-contacto">
+  <dialog id="dialogo-contacto" class="mv-dialogo">
     <form method="dialog" id="form-contacto">
       <div class="dialogo-cuerpo">
         <h2 id="titulo-contacto">Nuevo contacto</h2>
@@ -179,15 +185,15 @@
         <label class="campo"><span>Notas</span><textarea name="notas" rows="3"></textarea></label>
       </div>
       <div class="dialogo-pie">
-        <button type="button" class="boton peligro izquierda oculto" id="boton-borrar-contacto">Borrar</button>
-        <button type="button" class="boton" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton primario" value="ok">Guardar</button>
+        <button type="button" class="boton mv-presiona peligro izquierda oculto" id="boton-borrar-contacto">Borrar</button>
+        <button type="button" class="boton mv-presiona" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton mv-presiona primario" value="ok">Guardar</button>
       </div>
     </form>
   </dialog>
 
   <!-- Documento -->
-  <dialog id="dialogo-documento">
+  <dialog id="dialogo-documento" class="mv-dialogo">
     <form method="dialog" id="form-documento">
       <div class="dialogo-cuerpo">
         <h2 id="titulo-documento">Nuevo documento</h2>
@@ -207,8 +213,8 @@
         <div class="campo"><span>Archivos</span>
           <div id="documento-archivos" class="miniaturas"></div>
           <div class="botones-fila">
-            <label class="boton">📷 Foto<input type="file" accept="image/*" capture="environment" id="doc-camara" hidden></label>
-            <label class="boton">📎 Fotos o PDF<input type="file" accept="image/*,application/pdf" multiple id="doc-archivos" hidden></label>
+            <label class="boton mv-presiona">📷 Foto<input type="file" accept="image/*" capture="environment" id="doc-camara" hidden></label>
+            <label class="boton mv-presiona">📎 Fotos o PDF<input type="file" accept="image/*,application/pdf" multiple id="doc-archivos" hidden></label>
           </div>
           <div class="ayuda">Se guardan en este dispositivo para verlos sin internet y se suben cifrados a tu repo privado.</div>
         </div>
@@ -216,20 +222,20 @@
         <p class="error-form" id="error-documento"></p>
       </div>
       <div class="dialogo-pie">
-        <button type="button" class="boton peligro izquierda oculto" id="boton-borrar-documento">Borrar</button>
-        <button type="button" class="boton" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton primario" value="ok">Guardar</button>
+        <button type="button" class="boton mv-presiona peligro izquierda oculto" id="boton-borrar-documento">Borrar</button>
+        <button type="button" class="boton mv-presiona" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton mv-presiona primario" value="ok">Guardar</button>
       </div>
     </form>
   </dialog>
 
   <!-- Visor de documentos (modo frontera) -->
-  <dialog id="visor" class="visor">
+  <dialog id="visor" class="visor mv-dialogo">
     <div class="visor-barra">
-      <button type="button" class="boton" data-cerrar>✕ Cerrar</button>
+      <button type="button" class="boton mv-presiona" data-cerrar>✕ Cerrar</button>
       <div class="visor-titulo" id="visor-titulo"></div>
-      <button type="button" class="boton" id="visor-girar" title="Girar">⟳</button>
-      <button type="button" class="boton" id="visor-completa" title="Pantalla completa">⛶</button>
+      <button type="button" class="boton mv-presiona" id="visor-girar" title="Girar">⟳</button>
+      <button type="button" class="boton mv-presiona" id="visor-completa" title="Pantalla completa">⛶</button>
     </div>
     <div class="visor-cuerpo" id="visor-cuerpo"></div>
     <div class="visor-pie" id="visor-pie"></div>
@@ -237,7 +243,7 @@
 
 
   <!-- Diario -->
-  <dialog id="dialogo-diario">
+  <dialog id="dialogo-diario" class="mv-dialogo">
     <form method="dialog" id="form-diario">
       <div class="dialogo-cuerpo">
         <h2 id="titulo-diario">Diario</h2>
@@ -245,21 +251,21 @@
         <div class="campo"><span>Fotos</span>
           <div id="diario-fotos" class="miniaturas"></div>
           <div class="botones-fila">
-            <label class="boton">📷 Foto<input type="file" accept="image/*" capture="environment" id="diario-camara" hidden></label>
-            <label class="boton">🖼️ Galería<input type="file" accept="image/*" multiple id="diario-galeria" hidden></label>
+            <label class="boton mv-presiona">📷 Foto<input type="file" accept="image/*" capture="environment" id="diario-camara" hidden></label>
+            <label class="boton mv-presiona">🖼️ Galería<input type="file" accept="image/*" multiple id="diario-galeria" hidden></label>
           </div>
           <div class="ayuda">Se reducen para que pesen poco y se suben cifradas a tu repo.</div>
         </div>
       </div>
       <div class="dialogo-pie">
-        <button type="button" class="boton" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton primario" value="ok">Guardar</button>
+        <button type="button" class="boton mv-presiona" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton mv-presiona primario" value="ok">Guardar</button>
       </div>
     </form>
   </dialog>
 
   <!-- Gasto -->
-  <dialog id="dialogo-gasto">
+  <dialog id="dialogo-gasto" class="mv-dialogo">
     <form method="dialog" id="form-gasto">
       <div class="dialogo-cuerpo">
         <h2 id="titulo-gasto">Nuevo gasto</h2>
@@ -273,15 +279,15 @@
         <p class="ayuda" id="info-gasto"></p>
       </div>
       <div class="dialogo-pie">
-        <button type="button" class="boton peligro izquierda oculto" id="boton-borrar-gasto">Borrar</button>
-        <button type="button" class="boton" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton primario" value="ok">Guardar</button>
+        <button type="button" class="boton mv-presiona peligro izquierda oculto" id="boton-borrar-gasto">Borrar</button>
+        <button type="button" class="boton mv-presiona" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton mv-presiona primario" value="ok">Guardar</button>
       </div>
     </form>
   </dialog>
 
   <!-- Pasar gastos a Finanzas -->
-  <dialog id="dialogo-finanzas">
+  <dialog id="dialogo-finanzas" class="mv-dialogo">
     <form method="dialog" id="form-finanzas">
       <div class="dialogo-cuerpo">
         <h2>Pasar gastos a Finanzas</h2>
@@ -291,14 +297,14 @@
         <p class="ayuda">Se convierte a la moneda de la cuenta con la tasa guardada; la nota lleva el monto original. Se anota un movimiento por gasto.</p>
       </div>
       <div class="dialogo-pie">
-        <button type="button" class="boton" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton primario" value="ok">Pasar a Finanzas</button>
+        <button type="button" class="boton mv-presiona" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton mv-presiona primario" value="ok">Pasar a Finanzas</button>
       </div>
     </form>
   </dialog>
 
   <!-- Frase propia -->
-  <dialog id="dialogo-frase">
+  <dialog id="dialogo-frase" class="mv-dialogo">
     <form method="dialog" id="form-frase">
       <div class="dialogo-cuerpo">
         <h2>Nueva frase</h2>
@@ -308,24 +314,24 @@
         <label class="campo"><span>Cómo se pronuncia <span class="sutil">(opcional)</span></span><input type="text" name="pron" autocomplete="off"></label>
       </div>
       <div class="dialogo-pie">
-        <button type="button" class="boton" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton primario" value="ok">Guardar</button>
+        <button type="button" class="boton mv-presiona" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton mv-presiona primario" value="ok">Guardar</button>
       </div>
     </form>
   </dialog>
 
   <!-- Frase en grande, para mostrarla -->
-  <dialog id="dialogo-frase-grande" class="visor">
+  <dialog id="dialogo-frase-grande" class="visor mv-dialogo">
     <div class="visor-barra">
-      <button type="button" class="boton" data-cerrar>✕ Cerrar</button>
+      <button type="button" class="boton mv-presiona" data-cerrar>✕ Cerrar</button>
       <div class="visor-titulo"></div>
-      <button type="button" class="boton" id="frase-hablar">🔊 Escuchar</button>
+      <button type="button" class="boton mv-presiona" id="frase-hablar">🔊 Escuchar</button>
     </div>
     <div class="frase-grande" id="frase-grande"></div>
   </dialog>
 
   <!-- Ajustes -->
-  <dialog id="dialogo-ajustes">
+  <dialog id="dialogo-ajustes" class="mv-dialogo">
     <div class="dialogo-cuerpo">
       <h2>Ajustes</h2>
       <div class="ajustes-seccion">
@@ -340,6 +346,15 @@
           <button type="button" data-tema="oscuro">Oscuro</button>
           <button type="button" data-tema="negro">Negro</button>
         </div>
+      </div>
+      <div class="ajustes-seccion" id="seccion-tono">
+        <h3>Tono <span class="sutil">(de Sobrio)</span></h3>
+        <div id="opciones-tono"></div>
+      </div>
+      <div class="ajustes-seccion">
+        <h3>Movimiento</h3>
+        <div id="opciones-movimiento"></div>
+        <p class="ap-ayuda">Suave deja solo fundidos. Apagado quita todo el movimiento en todas tus apps de este equipo.</p>
       </div>
       <div class="ajustes-seccion">
         <h3>Sin internet</h3>
@@ -357,8 +372,8 @@
           <label class="campo"><span>Token de ntfy <span class="sutil">(solo si tu servidor lo pide)</span></span><input type="password" name="token" autocomplete="off"></label>
           <p class="info-sync" id="info-ntfy"></p>
           <div class="botones-fila">
-            <button type="button" class="boton" id="boton-generar-tema">Generar tema</button>
-            <button type="button" class="boton" id="boton-probar-ntfy">Enviar aviso de prueba</button>
+            <button type="button" class="boton mv-presiona" id="boton-generar-tema">Generar tema</button>
+            <button type="button" class="boton mv-presiona" id="boton-probar-ntfy">Enviar aviso de prueba</button>
           </div>
           <p class="ayuda">Llegan aunque la app esté cerrada: los manda un revisor en GitHub cada 15 minutos. Solo dicen el título y la hora, sin códigos ni direcciones.</p>
         </form>
@@ -371,26 +386,26 @@
       <div class="ajustes-seccion">
         <h3>Viajes</h3>
         <div class="botones-fila">
-          <button type="button" class="boton" data-accion-app="nuevo-viaje">+ Nuevo viaje</button>
-          <button type="button" class="boton" data-accion-app="editar-viaje">Editar este viaje</button>
-          <label class="boton">Importar viaje (.json)<input type="file" id="archivo-viaje" accept=".json,application/json" hidden></label>
+          <button type="button" class="boton mv-presiona" data-accion-app="nuevo-viaje">+ Nuevo viaje</button>
+          <button type="button" class="boton mv-presiona" data-accion-app="editar-viaje">Editar este viaje</button>
+          <label class="boton mv-presiona">Importar viaje (.json)<input type="file" id="archivo-viaje" accept=".json,application/json" hidden></label>
         </div>
       </div>
       <div class="ajustes-seccion">
         <h3>Respaldo</h3>
         <div class="botones-fila">
-          <button type="button" class="boton" id="boton-exportar">Descargar respaldo (.json)</button>
-          <label class="boton">Restaurar respaldo<input type="file" id="archivo-importar" accept=".json,application/json" hidden></label>
+          <button type="button" class="boton mv-presiona" id="boton-exportar">Descargar respaldo (.json)</button>
+          <label class="boton mv-presiona">Restaurar respaldo<input type="file" id="archivo-importar" accept=".json,application/json" hidden></label>
         </div>
         <p class="ayuda">El respaldo trae los datos; las fotos y PDF viajan aparte, cifrados en tu repo.</p>
       </div>
       <p class="ayuda" style="font-size:12px;margin:0">Viaje · versión <span id="version"></span></p>
     </div>
-    <div class="dialogo-pie"><button type="button" class="boton primario" data-cerrar>Listo</button></div>
+    <div class="dialogo-pie"><button type="button" class="boton mv-presiona primario" data-cerrar>Listo</button></div>
   </dialog>
 
   <!-- Conectar con GitHub -->
-  <dialog id="dialogo-conectar">
+  <dialog id="dialogo-conectar" class="mv-dialogo">
     <form method="dialog" id="form-conectar">
       <div class="dialogo-cuerpo">
         <h2>Conectar con GitHub</h2>
@@ -404,14 +419,14 @@
         <p class="error-form" id="error-conectar"></p>
       </div>
       <div class="dialogo-pie">
-        <button type="button" class="boton" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton primario" value="ok" id="boton-conectar-ok">Conectar</button>
+        <button type="button" class="boton mv-presiona" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton mv-presiona primario" value="ok" id="boton-conectar-ok">Conectar</button>
       </div>
     </form>
   </dialog>
 
   <!-- Contraseña de cifrado -->
-  <dialog id="dialogo-desbloquear">
+  <dialog id="dialogo-desbloquear" class="mv-dialogo">
     <form method="dialog" id="form-desbloquear">
       <div class="dialogo-cuerpo">
         <h2 id="titulo-contrasena">Escribe tu contraseña de cifrado</h2>
@@ -422,12 +437,14 @@
         <p class="error-form" id="error-desbloquear"></p>
       </div>
       <div class="dialogo-pie">
-        <button type="button" class="boton" data-cerrar>Ahora no</button>
-        <button type="submit" class="boton primario" value="ok">Continuar</button>
+        <button type="button" class="boton mv-presiona" data-cerrar>Ahora no</button>
+        <button type="submit" class="boton mv-presiona primario" value="ok">Continuar</button>
       </div>
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=0.2.0"></script>
+  <button class="mv-arriba" type="button" aria-label="Volver arriba">↑</button>
+
+  <script type="module" src="js/app.js?v=0.3.0"></script>
 </body>
 </html>

@@ -3,7 +3,12 @@
 Kit de viaje que funciona **sin internet**: itinerario, documentos, mapas, contactos de emergencia, maleta y conversor de moneda.
 Está pensado para el celular (instalable desde Chrome en Android) y también sirve en el PC. Se sincroniza cifrado con un repo privado de GitHub, igual que tus otras apps.
 
-**Versión 0.2.1** (Fases 1 y 2)
+**Versión 0.3.0** (Fases 1 y 2)
+
+**Novedades de la 0.3.0**
+- Nuevo estilo **Sobrio** (12 tonos, en claro, oscuro y negro), con la letra incluida en la app para que se vea igual sin internet. El tono y el estilo se comparten con tus otras apps.
+- **Movimiento** en Ajustes: Según el sistema, Completo, Suave o Apagado. Las vistas entran escalonadas, las pestañas cambian con un deslizamiento, los diálogos suben como hoja en el celular, los títulos de cada día y grupo quedan fijos al bajar y hay botón para volver arriba.
+- Base común de diseno-apps 1.0.
 
 **Novedades de la 0.2.1**
 - Los avisos usan la **hora del país** de cada evento (o del primer país del viaje), no siempre la de Colombia. Así sirven también en viajes a países con otro huso horario o con horario de verano.
